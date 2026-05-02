@@ -1,8 +1,8 @@
 package org.hrdroom.hrdroombackend.service;
 
+import org.hrdroom.hrdroombackend.model.request.auth.*;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.model.enumeration.OTP_ACTION;
-import org.hrdroom.hrdroombackend.model.request.*;
 import org.hrdroom.hrdroombackend.model.response.LoginResponse;
 import org.jspecify.annotations.NonNull;
 import org.keycloak.representations.idm.CredentialRepresentation;

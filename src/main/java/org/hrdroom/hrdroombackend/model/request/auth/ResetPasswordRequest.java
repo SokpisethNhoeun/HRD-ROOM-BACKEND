@@ -1,4 +1,4 @@
-package org.hrdroom.hrdroombackend.model.request;
+package org.hrdroom.hrdroombackend.model.request.auth;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
