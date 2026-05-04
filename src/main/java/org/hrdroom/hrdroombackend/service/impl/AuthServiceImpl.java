@@ -3,10 +3,8 @@ package org.hrdroom.hrdroombackend.service.impl;
 import jakarta.ws.rs.core.Response;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
-import org.hrdroom.hrdroombackend.exception.BadRequestException;
-import org.hrdroom.hrdroombackend.exception.ConflictException;
-import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
-import org.hrdroom.hrdroombackend.exception.UnAuthorizedAccessException;
+import org.hrdroom.hrdroombackend.exception.*;
+import org.hrdroom.hrdroombackend.model.enumeration.*;
 import org.hrdroom.hrdroombackend.model.request.auth.*;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.model.enumeration.OTP_ACTION;
@@ -17,16 +15,19 @@ import org.hrdroom.hrdroombackend.utils.MailUtils;
 import org.hrdroom.hrdroombackend.utils.OtpCode;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.hrdroom.hrdroombackend.utils.UserResponseJwtConverter;
+import org.jspecify.annotations.NonNull;
 import org.keycloak.OAuth2Constants;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.KeycloakBuilder;
 import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -36,7 +37,9 @@ import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -51,7 +54,7 @@ public class AuthServiceImpl implements AuthService {
     private final UserResponseJwtConverter userResponseJwtConverter;
 
     @Override
-    public LoginResponse login(LoginRequest loginRequest) {
+    public LoginResponse login(@NonNull LoginRequest loginRequest) {
 
         String url = keycloak.getAuthUrl()
                 + "/realms/" + keycloak.getRealm() + "/protocol/openid-connect/token";
@@ -78,7 +81,7 @@ public class AuthServiceImpl implements AuthService {
 
         if (!user.isEmpty()) {
             if (!user.getFirst().isEmailVerified()) {
-                throw new RuntimeException("This account is not verified. please verify first before login.");
+                throw new BadRequestException("This account is not verified. please verify first before login.");
             }
         }
 
@@ -89,6 +92,18 @@ public class AuthServiceImpl implements AuthService {
     public UserResponse register(RegisterRequest request) {
 
         UserRepresentation user = AuthService.getUser(request);
+        Integer generation = 14;
+        String genUUID = "c869ad7c-1e19-49fb-b087-52b938d14d38";
+        String genName = "ITE 14th Generation";
+
+        Map<String, List<String>> attributes = new HashMap<>();
+
+        attributes.put("generation", List.of(String.valueOf(generation)));
+        attributes.put("activeAcademicYearId", List.of(genUUID));
+        attributes.put("academicYearName", List.of(genName));
+        attributes.put("dateOfBirth", List.of(request.getDateOfBirth().toString()));
+        attributes.put("gender", List.of(request.getGender().toLowerCase()));
+        user.setAttributes(attributes);
 
         try(Response response = adminClient.realm(keycloak.getRealm()).users().create(user)){
 
@@ -97,7 +112,12 @@ public class AuthServiceImpl implements AuthService {
             }
 
             if (response.getStatus() != HttpStatus.CREATED.value()) {
-                throw new RuntimeException("Failed: " + response.getStatusInfo().toString());
+                String errorBody = response.readEntity(String.class);
+                throw new BadRequestException(
+                        "Failed to create user. Status: " + response.getStatus()
+                                + ", Reason: " + response.getStatusInfo()
+                                + ", Body: " + errorBody
+                );
             }
 
             String location = response.getHeaderString("Location");
@@ -133,7 +153,8 @@ public class AuthServiceImpl implements AuthService {
             sendOtpVerificationCode(user.getEmail(), OTP_ACTION.REGISTRATION);
 
             return UserResponse.builder()
-                    .id(newUser.getId())
+                    .userId(userId)
+                    .username(newUser.getUsername())
                     .firstName(newUser.getFirstName())
                     .lastName(newUser.getLastName())
                     .username(newUser.getUsername())
@@ -141,9 +162,10 @@ public class AuthServiceImpl implements AuthService {
                     .gender(newUser.getAttributes().get("gender").getFirst())
                     .email(newUser.getEmail())
                     .emailVerified(newUser.isEmailVerified())
-//                    .createdAt(new Date(newUser.getCreatedTimestamp()))
-//                    .updatedAt(new Date(newUser.getCreatedTimestamp()))
                     .role(realmRole.get())
+                    .generation(generation)
+                    .academicYearName(genName)
+                    .activeAcademicYearId(genUUID)
                     .build();
         }
     }
@@ -228,7 +250,10 @@ public class AuthServiceImpl implements AuthService {
                 .get(user.getFirst().getId())
                 .update(user.getFirst());
 
-        redisTemplate.delete(email);
+        redisTemplate.delete(switch (action){
+            case REGISTRATION -> "otp:registration:" + email;
+            case FORGOT_PASSWORD -> "otp:forgot-password:" + email;
+        });
     }
 
     @Override
@@ -281,24 +306,38 @@ public class AuthServiceImpl implements AuthService {
 
         String token = jwt.getTokenValue();
 
-        UserResponse userResponse = restClient.get()
+        ResponseEntity<Map<String, Object>> response = restClient.get()
                 .uri(keycloak.getAuthUrl()
                         + "/realms/" + keycloak.getRealm()
                         + "/protocol/openid-connect/userinfo")
                 .accept(MediaType.APPLICATION_JSON)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .retrieve()
-                .body(UserResponse.class);
+                .retrieve().toEntity(new ParameterizedTypeReference<>() {});
 
-        if (userResponse == null) {
+        if (!response.getStatusCode().is2xxSuccessful()) {
             throw new RuntimeException("Cannot fetch user information");
         }
 
-        userResponse.setRole(userResponseJwtConverter.extractUserRole(jwt));
 
-        return userResponse;
+        UserResponse user = UserResponse.builder()
+                .userId(response.getBody().get("sub").toString())
+                .firstName(response.getBody().get("given_name").toString())
+                .lastName(response.getBody().get("family_name").toString())
+                .username(response.getBody().get("preferred_username").toString())
+                .email(response.getBody().get("email").toString())
+                .emailVerified(Boolean.TRUE.equals(response.getBody().get("email_verified")))
+                .role(userResponseJwtConverter.extractUserRole(jwt))
+                .dateOfBirth(LocalDate.parse(response.getBody().get("birthdate").toString()))
+                .address(Optional.ofNullable(response.getBody().get("address")).map(Object::toString).orElse(null))
+                .generation(Integer.parseInt(response.getBody().get("generation").toString()))
+                .academicYearName(response.getBody().get("academic_year_name").toString())
+                .activeAcademicYearId(response.getBody().get("active_academic_year_id").toString())
+                .gender(response.getBody().get("gender").toString())
+                .profileImageUrl(null)
+                .build();
+
+        return user;
     }
-
     @Override
     public LoginResponse refreshToken(RefreshTokenRequest refreshTokenRequest) {
 

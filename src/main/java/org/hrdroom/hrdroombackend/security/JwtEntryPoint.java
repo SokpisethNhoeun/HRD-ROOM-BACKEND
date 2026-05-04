@@ -5,15 +5,14 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.hrdroom.hrdroombackend.model.enumeration.response.AuthErrorCode;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
-import org.hrdroom.hrdroombackend.model.response.ErrorDetails;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.net.URI;
 import java.time.Instant;
 
 @Component
@@ -27,7 +26,16 @@ public class JwtEntryPoint implements AuthenticationEntryPoint {
                          HttpServletResponse response,
                          AuthenticationException authException) throws IOException, ServletException {
 
-        ApiResponse<ErrorDetails> apiResponse = ApiResponse.error("UNAUTHORIZED",  HttpStatus.UNAUTHORIZED, request);
+        ApiResponse<Void> apiResponse = ApiResponse.<Void>builder()
+                .message("Authentication is required to access this resource.")
+                .payload(null)
+                .status(HttpStatus.UNAUTHORIZED.value())
+                .code(AuthErrorCode.UNAUTHORIZED.name())
+                .isSuccess(false)
+                .timestamp(Instant.now())
+                .errors(null)
+                .path(request.getRequestURI())
+                .build();
 
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json");
