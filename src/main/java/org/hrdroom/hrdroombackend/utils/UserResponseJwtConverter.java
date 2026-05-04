@@ -29,7 +29,7 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
     @Override
     public UserResponse convert(@NonNull Jwt jwt) {
         return UserResponse.builder()
-                .id(jwt.getSubject())
+                .userId(jwt.getSubject())
                 .firstName(jwt.getClaimAsString("given_name"))
                 .lastName(jwt.getClaimAsString("family_name"))
                 .username(jwt.getClaimAsString("preferred_username"))

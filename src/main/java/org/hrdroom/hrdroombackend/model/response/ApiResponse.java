@@ -1,6 +1,7 @@
 package org.hrdroom.hrdroombackend.model.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.Builder;
@@ -9,19 +10,23 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 @Data
 @JsonInclude(JsonInclude.Include.NON_NULL)
-@JsonPropertyOrder(value = {"message", "payload", "status"})
+@JsonPropertyOrder(value = {"success","message", "payload", "status", "path", "timestamp", "code","errors"})
 @Builder
 public class ApiResponse<T> {
     private String message;
     private T payload;
-    private HttpStatus status;
+    private Integer status;
+    private String code;
+
+    @JsonProperty("success")
     private Boolean isSuccess;
     private Instant timestamp;
-    private Object error;
+    private List<ErrorDetails> errors;
     private String path;
 
     public static <T> ApiResponse<T> success(String message) {
@@ -36,26 +41,22 @@ public class ApiResponse<T> {
         return ApiResponse.any(message, payload, status, true);
     }
 
-    public static ApiResponse<ErrorDetails> error( String message, HttpStatus status) {
-        ErrorDetails errorDetails = ErrorDetails.builder()
-                                            .message(message)
-                                            .status(status.value())
-                                            .message(message).build();
-        return ApiResponse.any(message, null, status, false, null, errorDetails);
-    }
-
-    public static ApiResponse<ErrorDetails> error(String message, HttpStatus status, HttpServletRequest request) {
-        ErrorDetails errorDetails = ErrorDetails.builder()
-                                            .status(status.value())
-                                            .message(message)
-                                            .instance(request.getRequestURI())
-                                            .message(message).build();
-        return ApiResponse.any(message, null, status, false, null, errorDetails);
+    public static ApiResponse error(String message, HttpStatus status, HttpServletRequest request) {
+        return ApiResponse.builder()
+                .message(message)
+                .payload(null)
+                .status(status.value())
+                .isSuccess(false)
+                .timestamp(Instant.now())
+                .errors(null)
+                .path(request.getRequestURI())
+                .build();
     }
 
     public static <T> ApiResponse<T> any(String message) {
         return ApiResponse.any(message, null);
     }
+
     public static <T> ApiResponse<T> any(String message, T payload) {
         return ApiResponse.any(message, payload, HttpStatus.OK);
     }
@@ -72,38 +73,27 @@ public class ApiResponse<T> {
         return ApiResponse.any(message, payload, status, isSuccess, timestamp, null);
     }
 
-    public static <T> ApiResponse<T> any(String message, T payload, HttpStatus status,Boolean isSuccess, Instant timestamp, Object error) {
+    public static <T> ApiResponse<T> any(String message, T payload, HttpStatus status,Boolean isSuccess, Instant timestamp, List<ErrorDetails> errors) {
         return ApiResponse.<T>builder()
                 .isSuccess(isSuccess)
-                .status(status)
+                .status(status.value())
                 .payload(payload)
                 .message(message)
                 .timestamp(timestamp)
-                .error(error)
+                .errors(null)
                 .build();
     }
 
-    public static ApiResponse<ErrorDetails> validationError(
-            String message,
-            Map<String, String> details,
-            HttpStatus status,
-            HttpServletRequest request
-    ) {
-        ErrorDetails errorDetails = ErrorDetails.builder()
-                .message(message)
-                .instance(request.getRequestURI())
-                .status(status.value())
-                .timestamp(Instant.now())
-                .details(details)
-                .build();
+    public static ApiResponse<ErrorDetails> validationError(String message, Map<String, String> details, HttpStatus status, HttpServletRequest request) {
+
 
         return ApiResponse.<ErrorDetails>builder()
                 .message(message)
                 .payload(null)
-                .status(status)
+                .status(status.value())
                 .isSuccess(false)
                 .timestamp(Instant.now())
-                .error(errorDetails)
+                .errors(null)
                 .path(request.getRequestURI())
                 .build();
     }

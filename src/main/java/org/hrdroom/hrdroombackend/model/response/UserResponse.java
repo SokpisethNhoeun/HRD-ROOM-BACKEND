@@ -8,7 +8,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
-import java.util.Map;
 
 @Builder
 @Data
@@ -17,16 +16,15 @@ import java.util.Map;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class UserResponse {
 
-    @JsonProperty("sub")
-    private String id;
+    @JsonProperty("user_id")
+    private String userId;
 
-    @JsonProperty("given_name")
+    @JsonProperty("first_name")
     private String firstName;
 
-    @JsonProperty("family_name")
+    @JsonProperty("last_name")
     private String lastName;
 
-    @JsonProperty("preferred_username")
     private String username;
 
     private String email;
@@ -36,13 +34,20 @@ public class UserResponse {
 
     private String role;
 
-    @JsonProperty("birthdate")
+    @JsonProperty("date_of_birth")
     private LocalDate dateOfBirth;
 
-    private Map<String, Object> address;
+    private String address;
 
     private String gender;
 
     @JsonProperty("profile_image_url")
     private String profileImageUrl;
+
+    @JsonProperty("active_academic_year_id")
+    private String activeAcademicYearId;
+
+    @JsonProperty("academic_year_name")
+    private String academicYearName;
+    private Integer generation;
 }

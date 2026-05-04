@@ -1,12 +1,16 @@
 package org.hrdroom.hrdroombackend.exception;
-
+//
+import com.fasterxml.jackson.core.JsonParseException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.hrdroom.hrdroombackend.model.enumeration.response.AuthErrorCode;
+import org.hrdroom.hrdroombackend.model.enumeration.response.CommonErrorCode;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.ErrorDetails;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -14,25 +18,36 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import tools.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.exc.MismatchedInputException;
+
+import java.util.*;
 
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.Map;
 
 @RestControllerAdvice
 @Slf4j
 public class GlobalException {
 
     @ExceptionHandler(UnAuthorizedAccessException.class)
-    public ApiResponse<ErrorDetails> handleUnAuthorizedAccessException(
+    public ApiResponse handleUnAuthorizedAccessException(
             UnAuthorizedAccessException e,
             HttpServletRequest request
     ) {
-        return ApiResponse.error(e.getMessage(), HttpStatus.UNAUTHORIZED, request);
+        return ApiResponse.builder()
+                .message(e.getMessage())
+                .payload(null)
+                .status(HttpStatus.UNAUTHORIZED.value())
+                .code(AuthErrorCode.UNAUTHORIZED.name())
+                .isSuccess(false)
+                .timestamp(Instant.now())
+                .errors(null)
+                .path(request.getRequestURI())
+                .build();
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ApiResponse<ErrorDetails> handleResourceNotFoundException(
+    public ApiResponse handleResourceNotFoundException(
             ResourceNotFoundException e,
             HttpServletRequest request
     ) {
@@ -40,7 +55,7 @@ public class GlobalException {
     }
 
     @ExceptionHandler(BadRequestException.class)
-    public ApiResponse<ErrorDetails> handleBadRequestException(
+    public ApiResponse handleBadRequestException(
             BadRequestException e,
             HttpServletRequest request
     ) {
@@ -48,7 +63,7 @@ public class GlobalException {
     }
 
     @ExceptionHandler(ConflictException.class)
-    public ApiResponse<ErrorDetails> handleConflictException(
+    public ApiResponse handleConflictException(
             ConflictException e,
             HttpServletRequest request
     ) {
@@ -56,12 +71,21 @@ public class GlobalException {
     }
 
     @ExceptionHandler(HttpClientErrorException.class)
-    public ApiResponse<ErrorDetails> handleHttpClientErrorException(
+    public ApiResponse handleHttpClientErrorException(
             HttpClientErrorException e,
             HttpServletRequest request
     ) {
         if (e.getStatusCode() == HttpStatus.UNAUTHORIZED) {
-            return ApiResponse.error("Invalid credentials", HttpStatus.UNAUTHORIZED, request);
+            return ApiResponse.builder()
+                    .message("Invalid email or password")
+                    .payload(null)
+                    .status(HttpStatus.UNAUTHORIZED.value())
+                    .code(AuthErrorCode.UNAUTHORIZED.name())
+                    .isSuccess(false)
+                    .timestamp(Instant.now())
+                    .errors(null)
+                    .path(request.getRequestURI())
+                    .build();
         }
 
         log.error("HttpClientErrorException: {}", e.getMessage());
@@ -70,22 +94,53 @@ public class GlobalException {
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ApiResponse<ErrorDetails> handleValidationException(
+    public ResponseEntity<ApiResponse<Void>> handleValidationException(
             MethodArgumentNotValidException ex,
             HttpServletRequest request
     ) {
-        Map<String, String> validationErrors = new HashMap<>();
+        List<ErrorDetails> errors = new ArrayList<>();
 
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
-            validationErrors.put(fieldError.getField(), fieldError.getDefaultMessage());
+            errors.add(ErrorDetails.builder()
+                    .field(fieldError.getField())
+                    .reason("INVALID_" + fieldError.getField().toUpperCase() + "_FORMAT")
+                    .message(fieldError.getDefaultMessage())
+                    .allowedValues(null)
+                    .build());
         }
 
-        return ApiResponse.validationError(
-                "Validation failed",
-                validationErrors,
-                HttpStatus.BAD_REQUEST,
-                request
-        );
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.<Void>builder()
+                        .message("One or more fields are invalid")
+                        .payload(null)
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .code(CommonErrorCode.VALIDATION_ERROR.name())
+                        .isSuccess(false)
+                        .timestamp(Instant.now())
+                        .errors(errors)
+                        .path(request.getRequestURI())
+                        .build());
+    }
+
+    @ExceptionHandler(ValidationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleManualValidationException(
+            ValidationException ex,
+            HttpServletRequest request
+    ) {
+
+        List<ErrorDetails> errors = new ArrayList<>(ex.getFieldErrors());
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.<Void>builder()
+                        .message("One or more fields are invalid")
+                        .payload(null)
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .code(CommonErrorCode.VALIDATION_ERROR.name())
+                        .isSuccess(false)
+                        .timestamp(Instant.now())
+                        .errors(errors)
+                        .path(request.getRequestURI())
+                        .build());
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
@@ -119,11 +174,12 @@ public class GlobalException {
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ApiResponse<ErrorDetails>> handleConstraintViolationException(
+    public ResponseEntity<ApiResponse<Object>> handleConstraintViolationException(
             ConstraintViolationException ex,
             HttpServletRequest request
     ) {
-        Map<String, String> validationErrors = new HashMap<>();
+
+        List<ErrorDetails> errorDetails = new ArrayList<>();
 
         ex.getConstraintViolations().forEach(violation -> {
             String fieldName = violation.getPropertyPath().toString();
@@ -132,24 +188,139 @@ public class GlobalException {
                 fieldName = fieldName.substring(fieldName.lastIndexOf(".") + 1);
             }
 
-            validationErrors.put(fieldName, violation.getMessage());
+            ErrorDetails err = ErrorDetails.builder()
+                    .field(fieldName)
+                    .reason("INVALID_" + fieldName.toUpperCase() + "_FORMAT")
+                    .message(violation.getMessage())
+                    .allowedValues(null)
+                    .build();
+
+            errorDetails.add(err);
+
         });
 
-        ErrorDetails errorDetails = ErrorDetails.builder()
-                .message("Validation failed")
-                .instance(request.getRequestURI())
-                .status(HttpStatus.BAD_REQUEST.value())
-                .timestamp(Instant.now())
-                .details(validationErrors)
-                .build();
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.builder()
+                        .message("One or more fields are invalid")
+                        .payload(null)
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .code(CommonErrorCode.VALIDATION_ERROR.name())
+                        .isSuccess(false)
+                        .timestamp(Instant.now())
+                        .errors(errorDetails)
+                        .path(request.getRequestURI())
+                        .build());
+    }
 
-        ApiResponse<ErrorDetails> response = ApiResponse.<ErrorDetails>builder()
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInvalidJson(
+            HttpMessageNotReadableException ex,
+            HttpServletRequest request
+    ) {
+        List<ErrorDetails> errorDetails = new ArrayList<>();
+
+        Throwable cause = ex;
+
+        while (cause != null) {
+
+            log.error("cause: {}", cause.getClass().getName());
+
+            if (cause instanceof InvalidFormatException invalidFormatException) {
+                Class<?> targetType = invalidFormatException.getTargetType();
+
+                if (targetType != null && targetType.isEnum()) {
+                    String fieldName = "field";
+
+                    if (!invalidFormatException.getPath().isEmpty()
+                            && invalidFormatException.getPath().getFirst().getPropertyName() != null) {
+                        fieldName = invalidFormatException.getPath().getFirst().getPropertyName();
+                    }
+
+                    List<String> allowedValues = Arrays.stream(targetType.getEnumConstants())
+                            .map(Object::toString)
+                            .toList();
+
+                    errorDetails.add(ErrorDetails.builder()
+                            .field(fieldName)
+                            .reason("INVALID_ENUM_VALUE")
+                            .message(fieldName + " must be one of: " + String.join(", ", allowedValues))
+                            .allowedValues(allowedValues)
+                            .build());
+                }
+            }
+
+            if (cause instanceof MismatchedInputException mismatchedInputException) {
+                String fieldName = "field";
+
+                if (mismatchedInputException.getPath() != null
+                        && !mismatchedInputException.getPath().isEmpty()
+                        && mismatchedInputException.getPath().getFirst().getPropertyName() != null) {
+                    fieldName = mismatchedInputException.getPath().getFirst().getPropertyName();
+                }
+
+                String message = mismatchedInputException.getOriginalMessage();
+
+                if (message != null && message.toLowerCase().contains("missing")) {
+                    errorDetails.add(ErrorDetails.builder()
+                            .field(fieldName)
+                            .reason("REQUIRED_FIELD")
+                            .message(fieldName + " is required")
+                            .build());
+                }
+            }
+
+            if (cause instanceof JsonParseException) {
+                errorDetails.add(ErrorDetails.builder()
+                        .field(null)
+                        .reason("MALFORMED_JSON")
+                        .message("Request body contains malformed JSON")
+                        .build());
+            }
+
+            cause = cause.getCause();
+        }
+
+        if (!errorDetails.isEmpty()) {
+            return ResponseEntity
+                    .status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.<Void>builder()
+                            .message("One or more fields are invalid.")
+                            .code(CommonErrorCode.VALIDATION_ERROR.name())
+                            .payload(null)
+                            .status(HttpStatus.BAD_REQUEST.value())
+                            .isSuccess(false)
+                            .timestamp(Instant.now())
+                            .errors(errorDetails)
+                            .path(request.getRequestURI())
+                            .build());
+        }
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.<Void>builder()
+                        .message("Request body is malformed or unreadable.")
+                        .code(CommonErrorCode.INVALID_REQUEST_BODY.name())
+                        .payload(null)
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .isSuccess(false)
+                        .timestamp(Instant.now())
+                        .errors(errorDetails)
+                        .path(request.getRequestURI())
+                        .build());
+    }
+
+    private ResponseEntity<ApiResponse<Object>> buildValidationErrorResponse(
+            List<ErrorDetails> validationErrors,
+            HttpServletRequest request
+    ) {
+
+        ApiResponse<Object> response = ApiResponse.builder()
                 .message("Validation failed")
                 .payload(null)
-                .status(HttpStatus.BAD_REQUEST)
+                .status(HttpStatus.BAD_REQUEST.value())
                 .isSuccess(false)
                 .timestamp(Instant.now())
-                .error(errorDetails)
+                .errors(validationErrors)
                 .path(request.getRequestURI())
                 .build();
 
