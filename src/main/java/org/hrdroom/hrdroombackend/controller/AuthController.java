@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
+import org.hrdroom.hrdroombackend.config.AppConfig;
 import org.hrdroom.hrdroombackend.model.enumeration.response.SuccessCode;
 import org.hrdroom.hrdroombackend.model.request.auth.*;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
@@ -16,6 +17,7 @@ import org.hrdroom.hrdroombackend.model.response.LoginResponse;
 import org.hrdroom.hrdroombackend.service.AuthService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -23,7 +25,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.Instant;
 
 @RestController
-@RequestMapping("/api/v1/auth")
+@RequestMapping("/api/" + AppConfig.API_VERSION + "/auth" )
 @RequiredArgsConstructor
 @Validated
 public class AuthController {
@@ -101,8 +103,7 @@ public class AuthController {
                 .build());
     }
 
-    @Operation(
-            summary = "Verify OTP code",
+    @Operation(summary = "Verify OTP code",
             description = "Verifies the OTP code sent to the user's email address for the selected OTP action."
     )
     @PostMapping("/otp/verify")
@@ -136,6 +137,7 @@ public class AuthController {
             summary = "Change password",
             description = "Changes the authenticated user's password using the provided new password and confirmation password. This endpoint requires a bearer token."
     )
+    @PreAuthorize("isAuthenticated()")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/password/change")
     public ResponseEntity<ApiResponse<String>> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
@@ -153,6 +155,7 @@ public class AuthController {
             summary = "Reset password",
             description = "Resets the user's password after successful verification, usually from the forgot password flow. This endpoint requires a bearer token."
     )
+    @PreAuthorize("isAuthenticated()")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/password/reset")
     public ResponseEntity<ApiResponse<String>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
@@ -168,6 +171,7 @@ public class AuthController {
             summary = "Get current user profile",
             description = "Fetches the profile information of the currently authenticated user using the provided bearer token."
     )
+    @PreAuthorize("isAuthenticated()")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<UserResponse>> getProfile(Authentication authentication) {
