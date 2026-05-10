@@ -2,31 +2,41 @@ package org.hrdroom.hrdroombackend.service.impl;
 
 import jakarta.ws.rs.core.Response;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.hrdroom.hrdroombackend.client.AcademicYearClient;
+import org.hrdroom.hrdroombackend.config.AdminUserConfig;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
-import org.hrdroom.hrdroombackend.exception.BadRequestException;
-import org.hrdroom.hrdroombackend.exception.ConflictException;
-import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
-import org.hrdroom.hrdroombackend.exception.UnAuthorizedAccessException;
+import org.hrdroom.hrdroombackend.exception.*;
+import org.hrdroom.hrdroombackend.mapper.LoginResponseMapper;
+import org.hrdroom.hrdroombackend.mapper.LoginResponseMapperImpl;
+import org.hrdroom.hrdroombackend.mapper.UserMapper;
+import org.hrdroom.hrdroombackend.model.request.auth.*;
+import org.hrdroom.hrdroombackend.model.response.ActiveAcademicYearResponse;
+import org.hrdroom.hrdroombackend.model.response.ExternalApiResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.model.enumeration.OTP_ACTION;
 import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
-import org.hrdroom.hrdroombackend.model.request.*;
 import org.hrdroom.hrdroombackend.model.response.LoginResponse;
+import org.hrdroom.hrdroombackend.model.response.keycloak.KeycloakTokenResponse;
+import org.hrdroom.hrdroombackend.model.response.keycloak.KeycloakUserInfoResponse;
 import org.hrdroom.hrdroombackend.service.AuthService;
 import org.hrdroom.hrdroombackend.utils.MailUtils;
 import org.hrdroom.hrdroombackend.utils.OtpCode;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.hrdroom.hrdroombackend.utils.UserResponseJwtConverter;
+import org.jspecify.annotations.NonNull;
 import org.keycloak.OAuth2Constants;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.KeycloakBuilder;
 import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -36,11 +46,14 @@ import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AuthServiceImpl implements AuthService {
     private final RestClient restClient;
     private final KeycloakConfig keycloak;
@@ -49,28 +62,19 @@ public class AuthServiceImpl implements AuthService {
     private final RedisTemplate<String, String> redisTemplate;
     private final UserAuthenticated authenticatedUser;
     private final UserResponseJwtConverter userResponseJwtConverter;
+    private final AdminUserConfig adminUserConfig;
+    private final AcademicYearClient academicYearClient;
+    private final LoginResponseMapper loginResponseMapper;
+    private final UserMapper userMapper;
 
     @Override
-    public LoginResponse login(LoginRequest loginRequest) {
-
-        String url = keycloak.getAuthUrl()
-                + "/realms/" + keycloak.getRealm() + "/protocol/openid-connect/token";
-
-        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("grant_type", "password");
-        form.add("client_id", keycloak.getClientId());
-        form.add("client_secret", keycloak.getClientSecret());
-        form.add("username", loginRequest.email());
-        form.add("password", loginRequest.password());
-        form.add("scope", "openid profile email");
-        
-        RestClient.ResponseSpec response = restClient.post().uri(url)
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                .body(form).retrieve();
+    public LoginResponse login(@NonNull LoginRequest loginRequest) {
 
         List<UserRepresentation> user = adminClient.realm(keycloak.getRealm())
                 .users()
-                .searchByEmail(loginRequest.email(), true);
+                .searchByEmail(loginRequest.getEmail(), true);
+
+        RestClient.ResponseSpec response = loginHelper(loginRequest);
 
         if(response.toBodilessEntity().getStatusCode().is4xxClientError()){
             throw new UnAuthorizedAccessException("Invalid email or password!");
@@ -78,17 +82,50 @@ public class AuthServiceImpl implements AuthService {
 
         if (!user.isEmpty()) {
             if (!user.getFirst().isEmailVerified()) {
-                throw new RuntimeException("This account is not verified. please verify first before login.");
+                throw new BadRequestException("This account is not verified. please verify first before login.");
             }
         }
 
-        return response.toEntity(LoginResponse.class).getBody();
+        return loginResponseMapper.toLoginResponse(response.toEntity(KeycloakTokenResponse.class).getBody());
     }
 
     @Override
     public UserResponse register(RegisterRequest request) {
 
         UserRepresentation user = AuthService.getUser(request);
+        LoginRequest loginRequest = LoginRequest.builder()
+                                    .email(adminUserConfig.getUsername())
+                                    .password(adminUserConfig.getPassword())
+                                    .build();
+
+        RestClient.ResponseSpec adminResponse = loginHelper(loginRequest);
+
+        if(adminResponse.toBodilessEntity().getStatusCode().is4xxClientError()){
+            log.error("In register : something went wrong when login to admin account!");
+            throw new BadRequestException("Something went wrong with register!");
+        }
+
+        KeycloakTokenResponse loginResponse = adminResponse.toEntity(KeycloakTokenResponse.class).getBody();
+
+        ExternalApiResponse<ActiveAcademicYearResponse> activeAcademicYearResponse = academicYearClient.getActiveAcademicYear("Bearer " + loginResponse.getAccessToken());
+
+        if(!activeAcademicYearResponse.getSuccess()){
+            log.error("In register : something went wrong when request active academic year!");
+            throw new BadRequestException("Something went wrong with register!");
+        }
+
+        Integer generation = activeAcademicYearResponse.getData().getGeneration();
+        String genUUID = activeAcademicYearResponse.getData().getAcademicYearId();
+        String genName = activeAcademicYearResponse.getData().getName();
+
+        Map<String, List<String>> attributes = new HashMap<>();
+
+        attributes.put("generation", List.of(String.valueOf(generation)));
+        attributes.put("activeAcademicYearId", List.of(genUUID));
+        attributes.put("academicYearName", List.of(genName));
+        attributes.put("birthdate", List.of(request.getDateOfBirth().toString()));
+        attributes.put("gender", List.of(request.getGender().toLowerCase()));
+        user.setAttributes(attributes);
 
         try(Response response = adminClient.realm(keycloak.getRealm()).users().create(user)){
 
@@ -97,7 +134,12 @@ public class AuthServiceImpl implements AuthService {
             }
 
             if (response.getStatus() != HttpStatus.CREATED.value()) {
-                throw new RuntimeException("Failed: " + response.getStatusInfo().toString());
+                String errorBody = response.readEntity(String.class);
+                throw new BadRequestException(
+                        "Failed to create user. Status: " + response.getStatus()
+                                + ", Reason: " + response.getStatusInfo()
+                                + ", Body: " + errorBody
+                );
             }
 
             String location = response.getHeaderString("Location");
@@ -109,7 +151,7 @@ public class AuthServiceImpl implements AuthService {
                     .toRepresentation();
 
             RoleRepresentation role = adminClient.realm(keycloak.getRealm())
-                    .roles().get(UserRole.STUDENT.name())
+                    .roles().get(UserRole.STUDENT.name().toLowerCase())
                     .toRepresentation();
 
             adminClient.realm(keycloak.getRealm())
@@ -126,24 +168,26 @@ public class AuthServiceImpl implements AuthService {
                     .realmLevel()
                     .listAll()
                     .stream()
-                    .filter(roleRepresentation -> roleRepresentation.getName().equals(UserRole.STUDENT.name())
-                            || roleRepresentation.getName().equals(UserRole.INSTRUCTOR.name()))
+                    .filter(roleRepresentation -> roleRepresentation.getName().equals(UserRole.STUDENT.name().toLowerCase())
+                            || roleRepresentation.getName().equals(UserRole.TEACHER.name().toLowerCase()))
                     .map(RoleRepresentation::getName).toList().stream().findFirst();
 
             sendOtpVerificationCode(user.getEmail(), OTP_ACTION.REGISTRATION);
 
             return UserResponse.builder()
-                    .id(newUser.getId())
+                    .userId(userId)
+                    .username(newUser.getUsername())
                     .firstName(newUser.getFirstName())
                     .lastName(newUser.getLastName())
                     .username(newUser.getUsername())
-                    .dateOfBirth(LocalDate.parse(newUser.getAttributes().get("dateOfBirth").getFirst()))
+                    .birthdate(LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()))
                     .gender(newUser.getAttributes().get("gender").getFirst())
                     .email(newUser.getEmail())
                     .emailVerified(newUser.isEmailVerified())
-//                    .createdAt(new Date(newUser.getCreatedTimestamp()))
-//                    .updatedAt(new Date(newUser.getCreatedTimestamp()))
-                    .role(realmRole.get())
+                    .role(realmRole.orElse(null))
+                    .generation(generation)
+                    .academicYearName(genName)
+                    .activeAcademicYearId(genUUID)
                     .build();
         }
     }
@@ -195,12 +239,10 @@ public class AuthServiceImpl implements AuthService {
             case FORGOT_PASSWORD -> "otp:forgot-password:" + email;
         }, code, Duration.ofMinutes(5));
 
-        String content = mailUtils.getOtpEmailContent(user.getFirst().getLastName() + " " + user.getFirst().getFirstName(), code, action);
-
         mailUtils.sendMail(user.getFirst().getEmail(), switch (action){
             case REGISTRATION -> "OTP verification code";
             case FORGOT_PASSWORD -> "Password reset OTP code";
-        }, content);
+        }, user.getFirst().getLastName() + " " + user.getFirst().getFirstName(), code);
 
     }
 
@@ -228,7 +270,10 @@ public class AuthServiceImpl implements AuthService {
                 .get(user.getFirst().getId())
                 .update(user.getFirst());
 
-        redisTemplate.delete(email);
+        redisTemplate.delete(switch (action){
+            case REGISTRATION -> "otp:registration:" + email;
+            case FORGOT_PASSWORD -> "otp:forgot-password:" + email;
+        });
     }
 
     @Override
@@ -281,24 +326,23 @@ public class AuthServiceImpl implements AuthService {
 
         String token = jwt.getTokenValue();
 
-        UserResponse userResponse = restClient.get()
+        ResponseEntity<KeycloakUserInfoResponse> response = restClient.get()
                 .uri(keycloak.getAuthUrl()
                         + "/realms/" + keycloak.getRealm()
                         + "/protocol/openid-connect/userinfo")
                 .accept(MediaType.APPLICATION_JSON)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .retrieve()
-                .body(UserResponse.class);
+                .retrieve().toEntity(KeycloakUserInfoResponse.class);
 
-        if (userResponse == null) {
+        if (!response.getStatusCode().is2xxSuccessful()) {
             throw new RuntimeException("Cannot fetch user information");
         }
 
-        userResponse.setRole(userResponseJwtConverter.extractUserRole(jwt));
+        UserResponse user = userMapper.toUserResponse(response.getBody());
+        user.setRole(userResponseJwtConverter.extractUserRole(jwt));
 
-        return userResponse;
+        return user;
     }
-
     @Override
     public LoginResponse refreshToken(RefreshTokenRequest refreshTokenRequest) {
 
@@ -340,6 +384,23 @@ public class AuthServiceImpl implements AuthService {
         } catch (Exception e) {
             throw new RuntimeException("The old password is invalid.");
         }
+    }
+
+    private RestClient.ResponseSpec loginHelper(LoginRequest loginRequest) {
+        String url = keycloak.getAuthUrl()
+                + "/realms/" + keycloak.getRealm() + "/protocol/openid-connect/token";
+
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        form.add("grant_type", "password");
+        form.add("client_id", keycloak.getClientId());
+        form.add("client_secret", keycloak.getClientSecret());
+        form.add("username", loginRequest.getEmail());
+        form.add("password", loginRequest.getPassword());
+        form.add("scope", "openid profile email");
+
+        return restClient.post().uri(url)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .body(form).retrieve();
     }
 }
 

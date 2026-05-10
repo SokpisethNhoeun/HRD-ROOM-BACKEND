@@ -5,6 +5,8 @@ server:
 spring:
   config:
     import: optional:file:.env[.properties]
+#  jackson:
+#    property-naming-strategy: LOWER_CAMEL_CASE
   application:
     name: HRDRoomBackend
 
@@ -25,6 +27,7 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${keycloak.url}/realms/${keycloak.realm}
+          jwk-set-uri: ${spring.security.oauth2.resourceserver.jwt.issuer-uri}/protocol/openid-connect/certs
 
   mail:
     host: ${MAIL_HOST}
@@ -51,3 +54,11 @@ keycloak:
   client-id: ${KEYCLOAK_CLIENT_ID}
   client-secret: ${KEYCLOAK_CLIENT_SECRET}
   realm: ${KEYCLOAK_REALM}
+
+external:
+  api:
+    base-url: ${API_BASE_URL}
+
+admin:
+  username: ${ADMIN_USER}
+  password: ${ADMIN_PASSWORD}

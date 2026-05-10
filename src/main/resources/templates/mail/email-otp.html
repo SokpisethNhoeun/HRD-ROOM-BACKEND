@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <title>Verify your identity</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@500&display=swap');
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #f9f9f9;
+            font-family: 'Inter', sans-serif;
+            color: #111;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .wrapper {
+            width: 100%;
+            /*padding: 60px 16px 72px;*/
+            background: #f9f9f9;
+        }
+
+        .container {
+            max-width: 480px;
+            margin: 0 auto;
+            background: #ffffff;
+            border: 1px solid #e8e8e8;
+            border-radius: 8px;
+            padding: 52px 48px 44px;
+        }
+
+        /* ── Logo ── */
+        .logo {
+            font-size: 13px;
+            font-weight: 500;
+            color: #111;
+            letter-spacing: -0.01em;
+            margin-bottom: 48px;
+        }
+
+        .logo span { color: #4263eb; }
+
+        /* ── Title block ── */
+        .title {
+            font-size: 22px;
+            font-weight: 500;
+            color: #111;
+            letter-spacing: -0.02em;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            font-size: 14px;
+            color: #888;
+            font-weight: 300;
+            line-height: 1.6;
+            margin-bottom: 44px;
+        }
+
+        /* ── OTP ── */
+        .otp-label {
+            font-size: 10px;
+            font-weight: 500;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: #bbb;
+            margin-bottom: 10px;
+        }
+
+        .otp-code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 44px;
+            font-weight: 500;
+            color: #111;
+            letter-spacing: 0.14em;
+            margin-bottom: 8px;
+        }
+
+        .otp-expiry {
+            font-size: 12px;
+            color: #4263eb;
+            font-weight: 400;
+            margin-bottom: 20px;
+        }
+
+        /* ── Divider ── */
+        hr {
+            border: none;
+            border-top: 1px solid #f0f0f0;
+            margin: 0 0 32px;
+        }
+
+        /* ── Meta rows ── */
+        .meta-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 14px;
+        }
+
+        .meta-key {
+            font-size: 11px;
+            color: #bbb;
+            font-weight: 400;
+            letter-spacing: 0.04em;
+        }
+
+        .meta-val {
+            font-size: 13px;
+            color: #333;
+            font-weight: 400;
+            text-align: right;
+        }
+
+        /* ── Notice ── */
+        .notice {
+            margin-top: 32px;
+            padding: 16px 18px;
+            background: #f9f9f9;
+            border-left: 2px solid #4263eb;
+            font-size: 12px;
+            color: #777;
+            line-height: 1.65;
+        }
+
+        /* ── CTA ── */
+        .cta {
+            margin-top: 32px;
+        }
+
+        .cta a {
+            display: inline-block;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: #4263eb;
+            text-decoration: none;
+            padding-bottom: 2px;
+            border-bottom: 1px solid #4263eb;
+            letter-spacing: 0.01em;
+        }
+
+        /* ── Footer ── */
+        .footer {
+            width: auto;
+            padding: 24px 0 0;
+            margin-top: 52px;
+            border-top: 1px solid #f0f0f0;
+
+            /*display: flex;*/
+            /*justify-content: space-between;*/
+            /*align-items: center;*/
+            /*flex-wrap: wrap;*/
+            /*gap: 10px;*/
+        }
+
+        .footer-copy {
+            width: fit-content;
+            font-size: 11px;
+            color: #ccc;
+        }
+
+        .footer-links {
+            display: flex;
+            /*gap: 16px;*/
+            margin-left: 16px;
+        }
+
+        .footer-links a {
+            font-size: 11px;
+            color: #ccc;
+            text-decoration: none;
+            display: block;
+            margin: 0px 10px;
+        }
+
+        .footer-links a:hover { color: #888; }
+
+        @media (max-width: 520px) {
+            .container {
+                padding: 36px 24px 32px;
+            }
+
+            .footer {
+                margin-left: -24px;
+                margin-right: -24px;
+                padding: 24px 24px 0;
+            }
+
+            .otp-code {
+                font-size: 34px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<div class="wrapper">
+    <div class="container">
+
+        <div class="logo">
+            <img src="cid:logo" />
+        </div>
+
+        <div class="title">Verify your identity</div>
+        <div class="subtitle">
+            Hi <span th:text="${userName} ?: 'there'">there</span>,
+            use the code below to complete your verification.
+            Do not share it with anyone.
+        </div>
+
+        <div class="otp-label">One-time passcode</div>
+        <div class="otp-code" th:text="${otpCode} ?: '482 931'">482 931</div>
+        <div class="otp-expiry">Expires in <span th:text="${expiryMinutes} ?: '10'">10</span> minutes</div>
+
+        <div class="subtitle" style="margin-top: 5px; margin-bottom: 5px">
+            Thank you, GrowthyFlow's Team.
+        </div>
+
+        <hr style="margin: 0px"/>
+
+        <div class="notice">
+            We will never ask for this code over phone or chat.
+            If you didn't request this, you can safely ignore this email.
+        </div>
+
+        <div class="footer" style="display: flex; justify-content: space-between;">
+        <span class="footer-copy">
+          &copy; <span th:text="${#dates.year(#dates.createNow())}">2025</span>
+          <span th:text="${appName} ?: 'GrowthyFlow'">GrowthyFlow</span>
+        </span>
+        <div class="footer-links">
+            <a th:href="${privacyUrl} ?: '#'" href="#">Privacy</a>
+            <a th:href="${termsUrl} ?: '#'" href="#">Terms</a>
+            <a th:href="${unsubscribeUrl} ?: '#'" href="#">Unsubscribe</a>
+        </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
