@@ -5,6 +5,8 @@ server:
 spring:
   config:
     import: optional:file:.env[.properties]
+#  jackson:
+#    property-naming-strategy: LOWER_CAMEL_CASE
   application:
     name: HRDRoomBackend
 
@@ -52,3 +54,11 @@ keycloak:
   client-id: ${KEYCLOAK_CLIENT_ID}
   client-secret: ${KEYCLOAK_CLIENT_SECRET}
   realm: ${KEYCLOAK_REALM}
+
+external:
+  api:
+    base-url: ${API_BASE_URL}
+
+admin:
+  username: ${ADMIN_USER}
+  password: ${ADMIN_PASSWORD}

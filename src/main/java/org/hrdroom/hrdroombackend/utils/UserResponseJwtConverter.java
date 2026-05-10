@@ -56,15 +56,15 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
     public String extractUserRole(@NonNull Jwt jwt) {
         List<String> roles = getRoles(jwt);
 
-        if (roles.contains(UserRole.STUDENT.name())) {
-            return UserRole.STUDENT.name();
+        if (roles.contains(UserRole.STUDENT.name().toLowerCase())) {
+            return UserRole.STUDENT.name().toLowerCase();
         }
 
-        if (roles.contains(UserRole.INSTRUCTOR.name())) {
-            return UserRole.INSTRUCTOR.name();
+        if (roles.contains(UserRole.TEACHER.name().toLowerCase())) {
+            return UserRole.TEACHER.name().toLowerCase();
         }
 
-        return UserRole.STUDENT.name();
+        return UserRole.STUDENT.name().toLowerCase();
     }
 
     public String extractEmail(@NonNull Jwt jwt) {
@@ -109,7 +109,7 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
             return null;
         }
 
-        List<String> dateOfBirth = user.getAttributes().get("dateOfBirth");
+        List<String> dateOfBirth = user.getAttributes().get("birthdate");
 
         if (dateOfBirth == null || dateOfBirth.isEmpty()) {
             return null;
