@@ -1,3 +1,3 @@
 package org.hrdroom.hrdroombackend.model.enumeration;
 
-public enum UserRole { INSTRUCTOR, STUDENT }
+public enum UserRole { TEACHER, STUDENT }

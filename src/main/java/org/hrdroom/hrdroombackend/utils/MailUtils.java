@@ -1,43 +1,45 @@
 package org.hrdroom.hrdroombackend.utils;
 
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
-import org.hrdroom.hrdroombackend.model.enumeration.OTP_ACTION;
-import org.springframework.mail.SimpleMailMessage;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
+import org.thymeleaf.TemplateEngine;
+import org.thymeleaf.context.Context;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class MailUtils {
 
     private final JavaMailSender mailSender;
-    public void sendMail(String to, String subject, String text) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setTo(to);
-        message.setSubject(subject);
-        message.setText(text);
+    private final TemplateEngine templateEngine;
+    public void sendMail(String to, String subject, String fullName, String code)  {
+        try{
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-        mailSender.send(message);
-    }
+            Context context = new Context();
+            context.setVariable("userName", fullName);
+            context.setVariable("otpCode", code);
+            context.setVariable("expiryMinutes", 5);
 
-    public String getOtpEmailContent(String fullName, String code, OTP_ACTION action) {
+            String html = templateEngine.process("mail/email-otp", context);
 
-        String message = switch (action) {
-            case REGISTRATION -> "Your account verification code is:";
-            case FORGOT_PASSWORD -> "Your password reset code is:";
-        };
+            helper.setTo(to);
+            helper.setSubject(subject);
+            helper.setText(html, true);
 
-        return """
-            Hi, %s
-            
-            %s %s
-            
-            This code will expire in 5 minutes.
-            
-            If you did not request this code, please ignore this email.
-            
-            Thanks,
-            HRDRoom Team
-            """.formatted(fullName, message, code);
+            ClassPathResource logo = new ClassPathResource("static/Logo-GrowthyFlow.png");
+            helper.addInline("logo", logo);
+
+            mailSender.send(message);
+        } catch(Exception e){
+            log.error("Error sending mail : " + e.getMessage());
+        }
     }
 }
