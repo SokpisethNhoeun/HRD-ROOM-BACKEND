@@ -79,7 +79,19 @@ public class ApiResponse<T> {
                 .payload(payload)
                 .message(message)
                 .timestamp(timestamp)
-                .errors(null)
+                .errors(errors)
+                .build();
+    }
+
+    public static <T> ApiResponse<T> any(String message, T payload, HttpStatus status,Boolean isSuccess, Instant timestamp, List<ErrorDetails> errors, String path) {
+        return ApiResponse.<T>builder()
+                .isSuccess(isSuccess)
+                .status(status.value())
+                .payload(payload)
+                .message(message)
+                .timestamp(timestamp)
+                .errors(errors)
+                .path(path)
                 .build();
     }
 

@@ -9,8 +9,8 @@ CREATE TABLE roles (
 
 INSERT INTO roles (name, description)
 VALUES
-    ('INSTRUCTOR', 'Instructor user'),
-    ('STUDENT', 'Student user');
+    ('instructor', 'Instructor user'),
+    ('student', 'Student user');
 
 CREATE TABLE users (
                        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
