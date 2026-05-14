@@ -5,7 +5,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.Date;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.UUID;
 
 @Data
 @Builder
@@ -13,18 +15,22 @@ import java.util.Date;
 @AllArgsConstructor
 public class User {
 
-    private String id;
+    private UUID userId;
+    private UUID keycloakUserId;
+    private String username;
     private String firstName;
     private String lastName;
-    private String dateOfBirth;
-    private String address;
-    private String profileImageUrl;
-    private Boolean isVerified;
-
+    private String fullName;
     private String email;
+    private String gender;
+    private LocalDate dob;
+    private String address;
+    private String profileImage;
+    private Boolean isVerified;
+    private UUID roleId;
     private String role;
-    private String username;
-
-    private Date createdAt;
-    private Date updatedAt;
+    private String timeZone;
+    private OffsetDateTime lastLoginAt;
+    private OffsetDateTime createdAt;
+    private OffsetDateTime updatedAt;
 }

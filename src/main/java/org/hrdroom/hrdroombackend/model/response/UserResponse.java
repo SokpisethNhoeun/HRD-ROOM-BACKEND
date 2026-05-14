@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Builder
 @Data
@@ -14,17 +15,21 @@ import java.time.LocalDate;
 @NoArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class UserResponse {
-    private String userId;
+    private UUID userId;
+    private String username;
     private String firstName;
     private String lastName;
-    private String username;
+    private String fullName;
     private String email;
-    private Boolean emailVerified;
-    private String role;
-    private LocalDate birthdate;
-    private String address;
+    private Boolean isVerified;
     private String gender;
-    private String profileImageUrl;
+    private LocalDate dob;
+    private String address;
+    private String profileImage;
+    private String role;
+    
+    // Kept for backward compatibility or potential future use if needed, 
+    // but entity doesn't have them currently
     private String activeAcademicYearId;
     private String academicYearName;
     private Integer generation;

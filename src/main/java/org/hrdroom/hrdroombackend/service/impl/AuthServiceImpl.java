@@ -8,7 +8,6 @@ import org.hrdroom.hrdroombackend.config.AdminUserConfig;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
 import org.hrdroom.hrdroombackend.exception.*;
 import org.hrdroom.hrdroombackend.mapper.LoginResponseMapper;
-import org.hrdroom.hrdroombackend.mapper.LoginResponseMapperImpl;
 import org.hrdroom.hrdroombackend.mapper.UserMapper;
 import org.hrdroom.hrdroombackend.model.request.auth.*;
 import org.hrdroom.hrdroombackend.model.response.ActiveAcademicYearResponse;
@@ -31,7 +30,6 @@ import org.keycloak.admin.client.KeycloakBuilder;
 import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -46,10 +44,7 @@ import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
 import java.time.LocalDate;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -98,16 +93,17 @@ public class AuthServiceImpl implements AuthService {
                                     .password(adminUserConfig.getPassword())
                                     .build();
 
-        RestClient.ResponseSpec adminResponse = loginHelper(loginRequest);
+        ResponseEntity<KeycloakTokenResponse> adminResponse = loginHelper(loginRequest).toEntity(KeycloakTokenResponse.class);
 
-        if(adminResponse.toBodilessEntity().getStatusCode().is4xxClientError()){
+        if(adminResponse.getStatusCode().is4xxClientError()){
             log.error("In register : something went wrong when login to admin account!");
             throw new BadRequestException("Something went wrong with register!");
         }
 
-        KeycloakTokenResponse loginResponse = adminResponse.toEntity(KeycloakTokenResponse.class).getBody();
+        KeycloakTokenResponse loginResponse = adminResponse.getBody();
 
-        ExternalApiResponse<ActiveAcademicYearResponse> activeAcademicYearResponse = academicYearClient.getActiveAcademicYear("Bearer " + loginResponse.getAccessToken());
+        ExternalApiResponse<ActiveAcademicYearResponse> activeAcademicYearResponse =
+                academicYearClient.getActiveAcademicYear("Bearer " + loginResponse.getAccessToken());
 
         if(!activeAcademicYearResponse.getSuccess()){
             log.error("In register : something went wrong when request active academic year!");
@@ -125,6 +121,7 @@ public class AuthServiceImpl implements AuthService {
         attributes.put("academicYearName", List.of(genName));
         attributes.put("birthdate", List.of(request.getDateOfBirth().toString()));
         attributes.put("gender", List.of(request.getGender().toLowerCase()));
+
         user.setAttributes(attributes);
 
         try(Response response = adminClient.realm(keycloak.getRealm()).users().create(user)){
@@ -175,15 +172,12 @@ public class AuthServiceImpl implements AuthService {
             sendOtpVerificationCode(user.getEmail(), OTP_ACTION.REGISTRATION);
 
             return UserResponse.builder()
-                    .userId(userId)
-                    .username(newUser.getUsername())
-                    .firstName(newUser.getFirstName())
-                    .lastName(newUser.getLastName())
-                    .username(newUser.getUsername())
-                    .birthdate(LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()))
+                    .userId(UUID.fromString(userId))
+                    .fullName(newUser.getFirstName() + " " + newUser.getLastName())
+                    .dob(LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()))
                     .gender(newUser.getAttributes().get("gender").getFirst())
                     .email(newUser.getEmail())
-                    .emailVerified(newUser.isEmailVerified())
+                    .isVerified(newUser.isEmailVerified())
                     .role(realmRole.orElse(null))
                     .generation(generation)
                     .academicYearName(genName)
@@ -242,7 +236,7 @@ public class AuthServiceImpl implements AuthService {
         mailUtils.sendMail(user.getFirst().getEmail(), switch (action){
             case REGISTRATION -> "OTP verification code";
             case FORGOT_PASSWORD -> "Password reset OTP code";
-        }, user.getFirst().getLastName() + " " + user.getFirst().getFirstName(), code);
+        }, user.getFirst().getFirstName() + " " + user.getFirst().getLastName(), code);
 
     }
 
@@ -301,7 +295,7 @@ public class AuthServiceImpl implements AuthService {
 
         if (isResetPassword) {
             validateCurrentPassword(
-                    authenticatedUser.getCurrentUser().getUsername(),
+                    authenticatedUser.getCurrentUser().getEmail(),
                     request.getCurrentPassword()
             );
         }
@@ -369,17 +363,17 @@ public class AuthServiceImpl implements AuthService {
 
     private void validateCurrentPassword(String username, String currentPassword) {
         try {
-            Keycloak userKeycloak = KeycloakBuilder.builder()
-                    .serverUrl(keycloak.getAuthUrl())
-                    .realm(keycloak.getRealm())
-                    .clientId(keycloak.getClientId())
-                    .clientSecret(keycloak.getClientSecret())
-                    .grantType(OAuth2Constants.PASSWORD)
-                    .username(username)
-                    .password(currentPassword)
-                    .build();
+                Keycloak userKeycloak = KeycloakBuilder.builder()
+                        .serverUrl(keycloak.getAuthUrl())
+                        .realm(keycloak.getRealm())
+                        .clientId(keycloak.getClientId())
+                        .clientSecret(keycloak.getClientSecret())
+                        .grantType(OAuth2Constants.PASSWORD)
+                        .username(username)
+                        .password(currentPassword)
+                        .build();
 
-            userKeycloak.tokenManager().getAccessToken();
+                userKeycloak.tokenManager().getAccessToken();
 
         } catch (Exception e) {
             throw new RuntimeException("The old password is invalid.");

@@ -1,0 +1,159 @@
+package org.hrdroom.hrdroombackend.service.impl;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.hrdroom.hrdroombackend.config.KeycloakConfig;
+import org.hrdroom.hrdroombackend.model.entity.User;
+import org.hrdroom.hrdroombackend.repository.UserRepository;
+import org.hrdroom.hrdroombackend.service.KeycloakSyncService;
+import org.keycloak.admin.client.Keycloak;
+import org.keycloak.representations.idm.UserRepresentation;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class KeycloakSyncServiceImpl implements KeycloakSyncService {
+
+    private final Keycloak adminClient;
+    private final KeycloakConfig keycloakConfig;
+    private final UserRepository userRepository;
+
+    /**
+     * Synchronizes all users from Keycloak to the local database.
+     */
+    @Override
+    @Transactional
+    public void syncAllUsers() {
+        log.info("Starting Keycloak user synchronization...");
+
+        List<UserRepresentation> keycloakUsers = adminClient.realm(keycloakConfig.getRealm())
+                .users()
+                .list();
+
+        for (UserRepresentation kcUser : keycloakUsers) {
+            try {
+                syncUser(kcUser);
+            } catch (Exception e) {
+                log.error("Failed to sync user: {} ({})", kcUser.getUsername(), kcUser.getEmail(), e);
+            }
+        }
+
+        log.info("Keycloak user synchronization completed. Processed {} users.", keycloakUsers.size());
+    }
+
+    /**
+     * Synchronizes a single user from Keycloak to the local database.
+     */
+    @Override
+    @Transactional
+    public void syncUserByUserId(String userId) {
+        log.info("Syncing user with ID: {}", userId);
+        try {
+            UserRepresentation kcUser = adminClient.realm(keycloakConfig.getRealm())
+                    .users()
+                    .get(userId)
+                    .toRepresentation();
+
+            if (kcUser != null) {
+                syncUser(kcUser);
+                log.info("Successfully synced user: {}", kcUser.getEmail());
+            }
+        } catch (Exception e) {
+            log.error("Failed to sync user with ID: {}", userId, e);
+        }
+    }
+
+    @Override
+    public void syncUser(UserRepresentation kcUser) {
+        UUID keycloakUserId = UUID.fromString(kcUser.getId());
+        User existingUser = userRepository.findByKeycloakUserId(keycloakUserId);
+
+        String roleName = extractRole(kcUser);
+        UUID roleId = userRepository.findRoleIdByName(roleName);
+
+        if (roleId == null) {
+            log.warn("Role '{}' not found in database for user {}. Trying fallback to 'STUDENT'.", roleName, kcUser.getEmail());
+            roleId = userRepository.findRoleIdByName("STUDENT");
+        }
+
+        if (roleId == null) {
+            log.error("CRITICAL: Role 'STUDENT' also not found in database. Cannot sync user {}. Please ensure your 'roles' table is populated as per schema.sql.", kcUser.getEmail());
+            return;
+        }
+
+        User user = User.builder()
+                .keycloakUserId(keycloakUserId)
+                .username(kcUser.getUsername())
+                .firstName(kcUser.getFirstName())
+                .lastName(kcUser.getLastName())
+                .fullName(kcUser.getFirstName() + " " + kcUser.getLastName())
+                .email(kcUser.getEmail())
+                .isVerified(kcUser.isEmailVerified())
+                .gender(extractGender(kcUser))
+                .dob(extractDob(kcUser))
+                .address(extractAttribute(kcUser, "address"))
+                .profileImage(extractAttribute(kcUser, "profile_image"))
+                .roleId(roleId)
+                .timeZone("Asia/Phnom_Penh")
+                .build();
+
+        if (existingUser == null) {
+            userRepository.insertUser(user);
+            log.debug("Inserted new user from Keycloak: {}", user.getEmail());
+        } else {
+            userRepository.updateUserByKeycloakUserId(user);
+            log.debug("Updated existing user from Keycloak: {}", user.getEmail());
+        }
+    }
+
+    @Override
+    public String extractRole(UserRepresentation kcUser) {
+        List<String> roles = adminClient.realm(keycloakConfig.getRealm())
+                .users()
+                .get(kcUser.getId())
+                .roles()
+                .realmLevel()
+                .listAll()
+                .stream()
+                .map(r -> r.getName().toLowerCase())
+                .toList();
+
+        if (roles.contains("instructor") || roles.contains("teacher")) {
+            return "instructor";
+        }
+        return "student";
+    }
+
+    @Override
+    public String extractGender(UserRepresentation user) {
+        String gender = extractAttribute(user, "gender");
+        return (gender != null) ? gender.toUpperCase() : null;
+    }
+
+    @Override
+    public String extractAttribute(UserRepresentation user, String attributeName) {
+        if (user.getAttributes() == null || !user.getAttributes().containsKey(attributeName)) {
+            return null;
+        }
+        List<String> values = user.getAttributes().get(attributeName);
+        return (values != null && !values.isEmpty()) ? values.get(0) : null;
+    }
+
+    @Override
+    public LocalDate extractDob(UserRepresentation user) {
+        String dobStr = extractAttribute(user, "birthdate");
+        if (dobStr == null) return null;
+        try {
+            return LocalDate.parse(dobStr);
+        } catch (Exception e) {
+            log.warn("Could not parse birthdate '{}' for user {}", dobStr, user.getEmail());
+            return null;
+        }
+    }
+}

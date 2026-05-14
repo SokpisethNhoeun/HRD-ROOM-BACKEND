@@ -15,6 +15,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
         bearerFormat = "JWT"
 )
 @EnableFeignClients
+@org.springframework.scheduling.annotation.EnableScheduling
 public class HrdRoomBackendApplication {
     public static void main(String[] args) {
         SpringApplication.run(HrdRoomBackendApplication.class, args);

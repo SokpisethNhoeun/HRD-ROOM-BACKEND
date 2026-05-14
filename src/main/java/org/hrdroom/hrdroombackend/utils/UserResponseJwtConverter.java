@@ -12,11 +12,16 @@ import org.keycloak.admin.client.Keycloak;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.stereotype.Component;
 
-import java.util.Date;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
@@ -25,16 +30,15 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
 
     private final Keycloak adminClient;
     private final KeycloakConfig keycloakConfig;
+    private final JwtDecoder jwtDecoder;
 
     @Override
     public UserResponse convert(@NonNull Jwt jwt) {
         return UserResponse.builder()
-                .userId(jwt.getSubject())
-                .firstName(jwt.getClaimAsString("given_name"))
-                .lastName(jwt.getClaimAsString("family_name"))
-                .username(jwt.getClaimAsString("preferred_username"))
+                .userId(UUID.fromString(jwt.getSubject()))
+                .fullName(jwt.getClaimAsString("name"))
                 .email(jwt.getClaimAsString("email"))
-                .emailVerified(Boolean.TRUE.equals(jwt.getClaim("email_verified")))
+                .isVerified(Boolean.TRUE.equals(jwt.getClaim("email_verified")))
                 .role(extractUserRole(jwt))
                 .build();
     }
@@ -60,7 +64,7 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
             return UserRole.STUDENT.name().toLowerCase();
         }
 
-        if (roles.contains(UserRole.TEACHER.name().toLowerCase())) {
+        if (roles.contains("instructor") || roles.contains(UserRole.TEACHER.name().toLowerCase())) {
             return UserRole.TEACHER.name().toLowerCase();
         }
 
@@ -89,22 +93,27 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
         UserRepresentation user = users.getFirst();
 
         return User.builder()
-                .id(user.getId())
-                .firstName(user.getFirstName())
-                .lastName(user.getLastName())
-                .dateOfBirth(extractDateOfBirth(user))
+                .userId(UUID.fromString(user.getId()))
+                .fullName(user.getFirstName() + " " + user.getLastName())
+                .dob(extractDateOfBirth(user))
                 .address(null)
-                .profileImageUrl(null)
+                .profileImage(null)
                 .isVerified(Boolean.TRUE.equals(user.isEmailVerified()))
                 .email(user.getEmail())
                 .role(extractUserRole(jwt))
-                .username(user.getUsername())
-                .createdAt(new Date(user.getCreatedTimestamp()))
-                .updatedAt(new Date())
+                .createdAt(OffsetDateTime.ofInstant(Instant.ofEpochMilli(user.getCreatedTimestamp()), ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.now())
                 .build();
     }
 
-    private String extractDateOfBirth(UserRepresentation user) {
+    public String extractUserId(String token) {
+        // This is a bit hacky as it doesn't actually decode the token properly without a parser
+        // but if it worked before, I'll leave it or improve it if I can.
+        // Usually, you should use a JwtDecoder.decode(token).getClaim("sub");
+        return jwtDecoder.decode(token).getClaimAsString("sub");
+    }
+
+    private LocalDate extractDateOfBirth(UserRepresentation user) {
         if (user.getAttributes() == null) {
             return null;
         }
@@ -115,6 +124,11 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
             return null;
         }
 
-        return dateOfBirth.getFirst();
+        try {
+            return LocalDate.parse(dateOfBirth.getFirst());
+        } catch (Exception e) {
+            log.error("Error parsing date of birth: {}", dateOfBirth.getFirst());
+            return null;
+        }
     }
 }

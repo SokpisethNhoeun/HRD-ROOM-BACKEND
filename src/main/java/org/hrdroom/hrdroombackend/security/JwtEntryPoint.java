@@ -39,7 +39,6 @@ public class JwtEntryPoint implements AuthenticationEntryPoint {
                 .allowedValues(null)
                 .build();
 
-
         if (authException.getCause() instanceof JwtValidationException jwtValidationException) {
             boolean isExpired = jwtValidationException.getErrors()
                     .stream()
