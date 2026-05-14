@@ -73,18 +73,14 @@ public class UserProfileServiceImpl implements UserProfileService {
         kcUser.setAttributes(attributes);
 
         adminClient.realm(keycloakConfig.getRealm()).users().get(userId.toString()).update(kcUser);
-        
-        // 2. Update local DB
-        String fullName = userRequest.getFirstName() + " " + userRequest.getLastName();
-        
-        User userUpdate = User.builder()
+
+        UserProfileUpdateRequest userUpdate = UserProfileUpdateRequest.builder()
                 .firstName(userRequest.getFirstName())
                 .lastName(userRequest.getLastName())
-                .fullName(fullName)
                 .gender(userRequest.getGender())
-                .dob(userRequest.getBirthdate())
                 .address(userRequest.getAddress())
-                .profileImage(userRequest.getProfileImageUrl())
+                .profileImageUrl(userRequest.getProfileImageUrl())
+                .birthdate(userRequest.getBirthdate())
                 .build();
 
         userRepository.updateUserById(userId, userUpdate);

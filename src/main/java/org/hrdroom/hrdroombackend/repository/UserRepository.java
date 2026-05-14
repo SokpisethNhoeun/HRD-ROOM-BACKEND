@@ -2,6 +2,7 @@ package org.hrdroom.hrdroombackend.repository;
 
 import org.apache.ibatis.annotations.*;
 import org.hrdroom.hrdroombackend.model.entity.User;
+import org.hrdroom.hrdroombackend.model.request.UserProfileUpdateRequest;
 
 import java.util.UUID;
 
@@ -9,8 +10,8 @@ import java.util.UUID;
 public interface UserRepository {
 
     @Select("""
-    SELECT u.user_id, u.keycloak_user_id, u.username, u.first_name, u.last_name, u.email, 
-           u.gender, u.dob, u.address, u.profile_image, u.is_verified, 
+    SELECT u.user_id, u.keycloak_user_id, u.username, u.first_name, u.last_name, u.email,
+           u.gender, u.dob, u.address, u.profile_image, u.is_verified,
            u.last_login_at, u.time_zone, u.created_at, u.updated_at, u.role_id,
            r.role_name as role
     FROM users u
@@ -30,7 +31,7 @@ public interface UserRepository {
            updated_at = CURRENT_TIMESTAMP
     WHERE keycloak_user_id = #{userId}
     """)
-    void updateUserById(@Param("userId") UUID userId, @Param("req") User request);
+    void updateUserById(@Param("userId") UUID userId, @Param("req") UserProfileUpdateRequest request);
 
     @Select("SELECT role_id FROM roles WHERE UPPER(TRIM(role_name)) = UPPER(TRIM(#{roleName}))")
     UUID findRoleIdByName(String roleName);
@@ -39,8 +40,8 @@ public interface UserRepository {
     User findByKeycloakUserId(UUID keycloakUserId);
 
     @Insert("""
-    INSERT INTO users (keycloak_user_id, username, first_name, last_name, email, gender, dob, address, profile_image, is_verified, role_id, time_zone)
-    VALUES (#{keycloakUserId}, #{username}, #{firstName}, #{lastName}, #{email}, #{gender}::gender_enum, #{dob}, #{address}, #{profileImage}, #{isVerified}, #{roleId}, #{timeZone})
+    INSERT INTO users (keycloak_user_id, username, first_name, last_name, email, gender, dob, address, profile_image, is_verified, role_id, time_zone, last_login_at)
+    VALUES (#{keycloakUserId}, #{username}, #{firstName}, #{lastName}, #{email}, #{gender}::gender_enum, #{dob}, #{address}, #{profileImage}, #{isVerified}, #{roleId}, #{timeZone}, CURRENT_TIMESTAMP)
     """)
     @Options(useGeneratedKeys = true, keyProperty = "userId")
     void insertUser(User user);
@@ -64,4 +65,3 @@ public interface UserRepository {
     void updateUserByKeycloakUserId(User user);
 
 }
-
