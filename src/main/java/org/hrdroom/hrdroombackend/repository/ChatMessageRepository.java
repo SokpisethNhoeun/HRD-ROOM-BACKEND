@@ -33,4 +33,19 @@ public interface ChatMessageRepository {
     INSERT INTO chat_messages VALUES (gen_random_uuid(),#{req.content},CURRENT_TIMESTAMP,#{roomId},#{userId}) RETURNING *;
 """)
     ChatMessage createMessage(UUID roomId,@Param("req") ChatMessageRequest request, UUID userId);
+
+    @ResultMap("ChatMessageMapper")
+    @Select("""
+    SELECT cm.*
+    FROM chat_messages cm
+    JOIN meeting_participant_sessions mps ON mps.meeting_room_id = cm.meeting_room_id
+    WHERE cm.chat_message_id = #{messageId} AND mps.user_id = #{userId}
+""")
+    ChatMessage getMessageById(@Param("messageId") UUID messageId, @Param("userId") UUID userId);
+
+    @Delete("""
+    DELETE FROM chat_messages 
+    WHERE chat_message_id = #{messageId} AND user_id = #{userId}
+""")
+    int deleteMessage(@Param("messageId") UUID messageId, @Param("userId") UUID userId);
 }

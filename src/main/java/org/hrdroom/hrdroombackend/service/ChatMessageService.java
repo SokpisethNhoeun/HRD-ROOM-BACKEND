@@ -9,7 +9,11 @@ import java.util.List;
 import java.util.UUID;
 
 public interface ChatMessageService {
-    List<ChatMessage> getAllChatMessages(UUID roomId, @Positive int page, @Positive int size,UUID userId);
+    List<ChatMessage> getAllChatMessages(UUID roomId, @Positive int page, @Positive int size);
 
-    ChatMessage createMessage(UUID roomId, @Valid ChatMessageRequest request, UUID userId);
+    ChatMessage createMessage(UUID roomId, @Valid ChatMessageRequest request);
+
+    ChatMessage getMessageById(UUID messageId);
+
+    UUID deleteMessage(UUID messageId);
 }

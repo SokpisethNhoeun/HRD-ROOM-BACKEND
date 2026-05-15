@@ -11,6 +11,7 @@ import org.hrdroom.hrdroombackend.service.ChatMessageService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,21 +24,34 @@ import java.util.UUID;
 @Validated
 public class ChatController {
     private final ChatMessageService chatMessageService;
-    private final UserAuthenticated userAuthenticated;
-
-
-
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Operation(summary = "fetch messages from room")
     @GetMapping("/rooms/{roomId}/messages")
     public ResponseEntity<ApiResponse<List<ChatMessage>>> getAllChatMessages(@PathVariable UUID roomId,@Positive @RequestParam(defaultValue = "1") int page, @Positive @RequestParam(defaultValue = "20") int size) {
-        List<ChatMessage> chatMessages = chatMessageService.getAllChatMessages(roomId,page,size,userAuthenticated.getCurrentUser().getUserId());
+        List<ChatMessage> chatMessages = chatMessageService.getAllChatMessages(roomId,page,size);
         return ResponseEntity.ok(ApiResponse.success("Chat messages received ", chatMessages,HttpStatus.OK));
     }
-    @Operation(summary = "fetch messages from room")
+
+    @Operation(summary = "create message in room")
     @PostMapping("/rooms/{roomId}/messages")
-    public ResponseEntity<ApiResponse<ChatMessage>> createMessage(@PathVariable UUID roomId, @Valid ChatMessageRequest request) {
-        ChatMessage createMessage = chatMessageService.createMessage(roomId,request,userAuthenticated.getCurrentUser().getUserId());
-        return ResponseEntity.ok(ApiResponse.success("Chat message created ", createMessage,HttpStatus.OK));
+    public ResponseEntity<ApiResponse<ChatMessage>> createMessage(@PathVariable UUID roomId, @Valid @RequestBody ChatMessageRequest request) {
+        ChatMessage createMessage = chatMessageService.createMessage(roomId, request);
+
+        // Broadcast to WebSocket subscribers
+        messagingTemplate.convertAndSend("/topic/rooms/" + roomId + "/messages", createMessage);
+
+        return ResponseEntity.ok(ApiResponse.success("Chat message created ", createMessage, HttpStatus.OK));
+    }
+
+    @Operation(summary = "delete a chat message")
+    @DeleteMapping("/messages/{messageId}")
+    public ResponseEntity<ApiResponse<Void>> deleteMessage(@PathVariable UUID messageId) {
+        UUID roomId = chatMessageService.deleteMessage(messageId);
+
+        // Broadcast deletion event (send the messageId that was deleted)
+        messagingTemplate.convertAndSend("/topic/rooms/" + roomId + "/messages/delete", messageId);
+
+        return ResponseEntity.ok(ApiResponse.success("Chat message deleted successfully", null, HttpStatus.OK));
     }
 }
