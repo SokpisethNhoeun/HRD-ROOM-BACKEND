@@ -32,7 +32,7 @@ public class UserProfileServiceImpl implements UserProfileService {
 
     @Override
     public UserResponse getCurrentUserProfile() {
-        return userMapper.toUserResponse(userAuthenticated.getCurrentUser());
+        return userAuthenticated.getCurrentUser();
     }
 
     @Override
@@ -50,8 +50,7 @@ public class UserProfileServiceImpl implements UserProfileService {
     @Transactional
     @Override
     public void updateUserProfile(UserProfileUpdateRequest userRequest) {
-        User currentUser = userAuthenticated.getCurrentUser();
-        UUID userId = currentUser.getKeycloakUserId();
+        UUID userId = userAuthenticated.getCurrentUser().getUserId();
 
         // 1. Update Keycloak
         UserRepresentation kcUser = adminClient.realm(keycloakConfig.getRealm())

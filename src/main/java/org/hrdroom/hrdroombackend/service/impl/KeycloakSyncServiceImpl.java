@@ -3,7 +3,11 @@ package org.hrdroom.hrdroombackend.service.impl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
+import org.hrdroom.hrdroombackend.mapper.UserMapper;
+import org.hrdroom.hrdroombackend.model.entity.AcademicYear;
 import org.hrdroom.hrdroombackend.model.entity.User;
+import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
+import org.hrdroom.hrdroombackend.model.response.keycloak.KeycloakUserInfoResponse;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.KeycloakSyncService;
 import org.keycloak.admin.client.Keycloak;
@@ -23,6 +27,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
     private final Keycloak adminClient;
     private final KeycloakConfig keycloakConfig;
     private final UserRepository userRepository;
+    private final UserMapper userMapper;
 
     /**
      * Synchronizes all users from Keycloak to the local database.
@@ -79,7 +84,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
 
         if (roleId == null) {
             log.warn("Role '{}' not found in database for user {}. Trying fallback to 'STUDENT'.", roleName, kcUser.getEmail());
-            roleId = userRepository.findRoleIdByName("STUDENT");
+            roleId = userRepository.findRoleIdByName(UserRole.student.name());
         }
 
         if (roleId == null) {
@@ -96,7 +101,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
                 .email(kcUser.getEmail())
                 .isVerified(kcUser.isEmailVerified())
                 .gender(extractGender(kcUser))
-                .dob(extractDob(kcUser))
+                .birthdate(extractDob(kcUser))
                 .address(extractAttribute(kcUser, "address"))
                 .profileImage(extractAttribute(kcUser, "profile_image"))
                 .roleId(roleId)

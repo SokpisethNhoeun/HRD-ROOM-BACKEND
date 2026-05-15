@@ -1,8 +1,16 @@
 package org.hrdroom.hrdroombackend.utils;
 
 import lombok.RequiredArgsConstructor;
+import org.hrdroom.hrdroombackend.mapper.AcademicYearMapper;
+import org.hrdroom.hrdroombackend.mapper.UserMapper;
+import org.hrdroom.hrdroombackend.model.entity.AcademicYear;
 import org.hrdroom.hrdroombackend.model.entity.User;
+import org.hrdroom.hrdroombackend.model.response.ActiveAcademicYearResponse;
+import org.hrdroom.hrdroombackend.model.response.UserResponse;
+import org.hrdroom.hrdroombackend.repository.RoleRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
+import org.keycloak.admin.client.Keycloak;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -16,9 +24,30 @@ public class UserAuthenticated {
 
     private final UserRepository userRepository;
     private final UserResponseJwtConverter userResponseJwtConverter;
+    private final RoleRepository roleRepository;
+    private final UserMapper userMapper;
+    private final AcademicYearMapper academicYearMapper;
 
-    public User getCurrentUser(){
-        return userRepository.findUserById(UUID.fromString(userResponseJwtConverter.extractUserId(getUserToken())));
+    public UserResponse getCurrentUser(){
+
+        UUID userId = userResponseJwtConverter.extractUserId(getUserToken());
+        UserResponse user = userMapper.toUserResponse(userRepository.findUserById(userId));
+
+        if(user.getActiveAcademicYearId() == null){
+            user.setActiveAcademicYearId(academicYearMapper.ToActiveAcademicYearResponse(userResponseJwtConverter.extractAcademicYear(getUserToken())));
+        }
+
+        if(user.getRole() != null) {
+            if(user.getRole().length() > 30){
+                user.setRole(roleRepository.findRoleById(UUID.fromString(user.getRole())));
+            }
+        }
+
+        if(user.getFullName() == null){
+            user.setFullName(user.getFirstName()+" "+user.getLastName());
+        }
+
+        return user;
     }
 
     public String getUserToken(){

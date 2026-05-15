@@ -1,5 +1,5 @@
 package org.hrdroom.hrdroombackend.exception;
-//
+
 import com.fasterxml.jackson.core.JsonParseException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -224,6 +224,13 @@ public class GlobalException {
         while (cause != null) {
 
             log.error("cause: {}", cause.getClass().getName());
+
+            errorDetails.add(ErrorDetails.builder()
+                    .field("")
+                    .reason("INVALID_Validation")
+                    .message(cause.getMessage())
+                    .allowedValues(null)
+                    .build());
 
             if (cause instanceof InvalidFormatException invalidFormatException) {
                 Class<?> targetType = invalidFormatException.getTargetType();
