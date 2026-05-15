@@ -13,6 +13,7 @@ public interface UserRepository {
     SELECT * FROM users u JOIN roles r ON u.role_id = r.role_id
     WHERE u.keycloak_user_id = #{userId}
     """)
+    @Result(property = "birthdate", column = "dob")
     User findUserById(UUID userId);
 
     @Update("""
@@ -31,12 +32,14 @@ public interface UserRepository {
     @Select("SELECT role_id FROM roles WHERE UPPER(TRIM(role_name)) = UPPER(TRIM(#{roleName}))")
     UUID findRoleIdByName(String roleName);
 
+
+    @Result(property = "birthdate", column = "dob")
     @Select("SELECT * FROM users WHERE keycloak_user_id = #{keycloakUserId}")
     User findByKeycloakUserId(UUID keycloakUserId);
 
     @Insert("""
     INSERT INTO users (keycloak_user_id, username, first_name, last_name, email, gender, dob, address, profile_image, is_verified, role_id, time_zone, last_login_at)
-    VALUES (#{keycloakUserId}, #{username}, #{firstName}, #{lastName}, #{email}, #{gender}::gender_enum, #{dob}, #{address}, #{profileImage}, #{isVerified}, #{roleId}, #{timeZone}, CURRENT_TIMESTAMP)
+    VALUES (#{keycloakUserId}, #{username}, #{firstName}, #{lastName}, #{email}, #{gender}::gender_enum, #{birthdate}, #{address}, #{profileImage}, #{isVerified}, #{roleId}, #{timeZone}, CURRENT_TIMESTAMP)
     """)
     @Options(useGeneratedKeys = true, keyProperty = "userId")
     void insertUser(User user);
