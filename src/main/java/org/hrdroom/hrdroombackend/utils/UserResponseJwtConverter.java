@@ -96,7 +96,6 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
 
         return User.builder()
                 .userId(UUID.fromString(user.getId()))
-                .fullName(user.getFirstName() + " " + user.getLastName())
                 .birthdate(extractDateOfBirth(user))
                 .address(null)
                 .profileImage(null)
