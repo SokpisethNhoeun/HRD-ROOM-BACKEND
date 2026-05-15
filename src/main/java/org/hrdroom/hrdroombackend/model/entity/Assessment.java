@@ -15,7 +15,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class Assessment {
-    private UUID taskId;
+    private UUID assessmentId;
     private String title;
     private String gradingRubric;
     private String description;

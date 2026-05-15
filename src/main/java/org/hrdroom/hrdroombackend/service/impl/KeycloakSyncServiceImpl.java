@@ -97,7 +97,6 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
                 .username(kcUser.getUsername())
                 .firstName(kcUser.getFirstName())
                 .lastName(kcUser.getLastName())
-                .fullName(kcUser.getFirstName() + " " + kcUser.getLastName())
                 .email(kcUser.getEmail())
                 .isVerified(kcUser.isEmailVerified())
                 .gender(extractGender(kcUser))
