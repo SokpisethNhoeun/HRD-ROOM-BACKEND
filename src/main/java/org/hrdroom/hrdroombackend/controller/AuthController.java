@@ -1,6 +1,5 @@
 package org.hrdroom.hrdroombackend.controller;
 
-import feign.FeignException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,13 +7,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
-import org.hrdroom.hrdroombackend.client.AcademicYearClient;
 import org.hrdroom.hrdroombackend.config.AppConfig;
-import org.hrdroom.hrdroombackend.exception.BadRequestException;
-import org.hrdroom.hrdroombackend.exception.UnAuthorizedAccessException;
 import org.hrdroom.hrdroombackend.model.enumeration.response.SuccessCode;
 import org.hrdroom.hrdroombackend.model.request.auth.*;
-import org.hrdroom.hrdroombackend.model.response.ActiveAcademicYearResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.model.enumeration.OTP_ACTION;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
@@ -23,8 +18,6 @@ import org.hrdroom.hrdroombackend.service.AuthService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -169,27 +162,6 @@ public class AuthController {
         authService.resetPassword(request, true);
 
         ApiResponse<String> response = ApiResponse.success("Reset password successfully");
-
-        return ResponseEntity.ok(response);
-    }
-
-    @Operation(
-            summary = "Get current user profile",
-            description = "Fetches the profile information of the currently authenticated user using the provided bearer token."
-    )
-    @PreAuthorize("isAuthenticated()")
-    @SecurityRequirement(name = "bearerAuth")
-    @GetMapping("/me")
-    public ResponseEntity<ApiResponse<UserResponse>> getProfile(Authentication authentication) {
-
-        ApiResponse<UserResponse> response = ApiResponse.<UserResponse>builder()
-                .message("Fetch user information successfully")
-                .payload(authService.getProfile(authentication))
-                .status(HttpStatus.OK.value())
-                .isSuccess(true)
-                .code(SuccessCode.USER_RETRIEVED.name())
-                .timestamp(Instant.now())
-                .build();
 
         return ResponseEntity.ok(response);
     }
