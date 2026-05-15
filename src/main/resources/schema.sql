@@ -456,6 +456,8 @@ CREATE TABLE subject_details (
                                          REFERENCES users(user_id)
 );
 
+ALTER TABLE users ADD academic_year_id UUID;
+
 insert into roles values
                       (default, 'teacher', 'teacher role'),
                       (default, 'student', 'student role');
@@ -466,3 +468,4 @@ insert into subjects (subject_name, description) values
                                                      ('Web', 'Web Development Fundamentals'),
                                                      ('Database', 'Database Management Systems'),
                                                      ('Spring Boot', 'Spring Boot Framework');
+

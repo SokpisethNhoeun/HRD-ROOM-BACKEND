@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hrdroom.hrdroombackend.model.entity.AcademicYear;
 
 import java.time.LocalDate;
 import java.util.UUID;
@@ -27,10 +28,6 @@ public class UserResponse {
     private String address;
     private String profileImage;
     private String role;
-    
-    // Kept for backward compatibility or potential future use if needed, 
-    // but entity doesn't have them currently
-    private String activeAcademicYearId;
-    private String academicYearName;
-    private Integer generation;
+
+    private ActiveAcademicYearResponse activeAcademicYearId;
 }

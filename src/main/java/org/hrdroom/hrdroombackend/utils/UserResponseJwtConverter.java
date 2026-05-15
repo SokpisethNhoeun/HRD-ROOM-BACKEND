@@ -3,6 +3,8 @@ package org.hrdroom.hrdroombackend.utils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
+import org.hrdroom.hrdroombackend.model.entity.AcademicYear;
+import org.hrdroom.hrdroombackend.model.response.ActiveAcademicYearResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.model.entity.User;
 import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
@@ -60,15 +62,15 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
     public String extractUserRole(@NonNull Jwt jwt) {
         List<String> roles = getRoles(jwt);
 
-        if (roles.contains(UserRole.STUDENT.name().toLowerCase())) {
-            return UserRole.STUDENT.name().toLowerCase();
+        if (roles.contains(UserRole.student.name().toLowerCase())) {
+            return UserRole.student.name().toLowerCase();
         }
 
-        if (roles.contains("instructor") || roles.contains(UserRole.TEACHER.name().toLowerCase())) {
-            return UserRole.TEACHER.name().toLowerCase();
+        if (roles.contains("instructor") || roles.contains(UserRole.teacher.name().toLowerCase())) {
+            return UserRole.teacher.name().toLowerCase();
         }
 
-        return UserRole.STUDENT.name().toLowerCase();
+        return UserRole.student.name().toLowerCase();
     }
 
     public String extractEmail(@NonNull Jwt jwt) {
@@ -95,22 +97,34 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
         return User.builder()
                 .userId(UUID.fromString(user.getId()))
                 .fullName(user.getFirstName() + " " + user.getLastName())
-                .dob(extractDateOfBirth(user))
+                .birthdate(extractDateOfBirth(user))
                 .address(null)
                 .profileImage(null)
                 .isVerified(Boolean.TRUE.equals(user.isEmailVerified()))
                 .email(user.getEmail())
-                .role(extractUserRole(jwt))
-                .createdAt(OffsetDateTime.ofInstant(Instant.ofEpochMilli(user.getCreatedTimestamp()), ZoneOffset.UTC))
-                .updatedAt(OffsetDateTime.now())
+//                .roleId(extractUserRole(jwt))
+                .createdAt(jwt.getIssuedAt())
+                .updatedAt(Instant.now())
                 .build();
     }
 
-    public String extractUserId(String token) {
-        // This is a bit hacky as it doesn't actually decode the token properly without a parser
-        // but if it worked before, I'll leave it or improve it if I can.
-        // Usually, you should use a JwtDecoder.decode(token).getClaim("sub");
-        return jwtDecoder.decode(token).getClaimAsString("sub");
+    public UUID extractUserId(String token) {
+        return UUID.fromString(jwtDecoder.decode(token).getClaimAsString("sub"));
+    }
+
+    public UUID extractAcademicYearId(String token){
+        return UUID.fromString(jwtDecoder.decode(token).getClaimAsString("academic_year_id"));
+    }
+
+    public AcademicYear extractAcademicYear(String token){
+
+        Jwt jwt = jwtDecoder.decode(token);
+
+        return AcademicYear.builder()
+                .academicYearId(UUID.fromString(jwt.getClaimAsString("activeAcademicYearId")))
+                .generation(jwt.getClaim("generation"))
+                .name(jwt.getClaimAsString("academicYearName"))
+                .build();
     }
 
     private LocalDate extractDateOfBirth(UserRepresentation user) {

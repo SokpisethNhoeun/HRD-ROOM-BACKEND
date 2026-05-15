@@ -9,6 +9,7 @@ import org.hrdroom.hrdroombackend.config.KeycloakConfig;
 import org.hrdroom.hrdroombackend.exception.*;
 import org.hrdroom.hrdroombackend.mapper.LoginResponseMapper;
 import org.hrdroom.hrdroombackend.mapper.UserMapper;
+import org.hrdroom.hrdroombackend.model.entity.AcademicYear;
 import org.hrdroom.hrdroombackend.model.request.auth.*;
 import org.hrdroom.hrdroombackend.model.response.ActiveAcademicYearResponse;
 import org.hrdroom.hrdroombackend.model.response.ExternalApiResponse;
@@ -19,10 +20,7 @@ import org.hrdroom.hrdroombackend.model.response.LoginResponse;
 import org.hrdroom.hrdroombackend.model.response.keycloak.KeycloakTokenResponse;
 import org.hrdroom.hrdroombackend.model.response.keycloak.KeycloakUserInfoResponse;
 import org.hrdroom.hrdroombackend.service.AuthService;
-import org.hrdroom.hrdroombackend.utils.MailUtils;
-import org.hrdroom.hrdroombackend.utils.OtpCode;
-import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
-import org.hrdroom.hrdroombackend.utils.UserResponseJwtConverter;
+import org.hrdroom.hrdroombackend.utils.*;
 import org.jspecify.annotations.NonNull;
 import org.keycloak.OAuth2Constants;
 import org.keycloak.admin.client.Keycloak;
@@ -87,42 +85,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public UserResponse register(RegisterRequest request) {
 
-        UserRepresentation user = AuthService.getUser(request);
-        LoginRequest loginRequest = LoginRequest.builder()
-                                    .email(adminUserConfig.getUsername())
-                                    .password(adminUserConfig.getPassword())
-                                    .build();
-
-        ResponseEntity<KeycloakTokenResponse> adminResponse = loginHelper(loginRequest).toEntity(KeycloakTokenResponse.class);
-
-        if(adminResponse.getStatusCode().is4xxClientError()){
-            log.error("In register : something went wrong when login to admin account!");
-            throw new BadRequestException("Something went wrong with register!");
-        }
-
-        KeycloakTokenResponse loginResponse = adminResponse.getBody();
-
-        ExternalApiResponse<ActiveAcademicYearResponse> activeAcademicYearResponse =
-                academicYearClient.getActiveAcademicYear("Bearer " + loginResponse.getAccessToken());
-
-        if(!activeAcademicYearResponse.getSuccess()){
-            log.error("In register : something went wrong when request active academic year!");
-            throw new BadRequestException("Something went wrong with register!");
-        }
-
-        Integer generation = activeAcademicYearResponse.getData().getGeneration();
-        String genUUID = activeAcademicYearResponse.getData().getAcademicYearId();
-        String genName = activeAcademicYearResponse.getData().getName();
-
-        Map<String, List<String>> attributes = new HashMap<>();
-
-        attributes.put("generation", List.of(String.valueOf(generation)));
-        attributes.put("activeAcademicYearId", List.of(genUUID));
-        attributes.put("academicYearName", List.of(genName));
-        attributes.put("birthdate", List.of(request.getDateOfBirth().toString()));
-        attributes.put("gender", List.of(request.getGender().toLowerCase()));
-
-        user.setAttributes(attributes);
+        UserRepresentation user = buildUserRepresentation(request);
 
         try(Response response = adminClient.realm(keycloak.getRealm()).users().create(user)){
 
@@ -148,7 +111,7 @@ public class AuthServiceImpl implements AuthService {
                     .toRepresentation();
 
             RoleRepresentation role = adminClient.realm(keycloak.getRealm())
-                    .roles().get(UserRole.STUDENT.name().toLowerCase())
+                    .roles().get(UserRole.student.name().toLowerCase())
                     .toRepresentation();
 
             adminClient.realm(keycloak.getRealm())
@@ -165,23 +128,30 @@ public class AuthServiceImpl implements AuthService {
                     .realmLevel()
                     .listAll()
                     .stream()
-                    .filter(roleRepresentation -> roleRepresentation.getName().equals(UserRole.STUDENT.name().toLowerCase())
-                            || roleRepresentation.getName().equals(UserRole.TEACHER.name().toLowerCase()))
+                    .filter(roleRepresentation -> roleRepresentation.getName().equals(UserRole.student.name().toLowerCase())
+                            || roleRepresentation.getName().equals(UserRole.teacher.name().toLowerCase()))
                     .map(RoleRepresentation::getName).toList().stream().findFirst();
+
+            ActiveAcademicYearResponse academicYear = ActiveAcademicYearResponse.builder()
+                                                    .academicYearId(UUID.fromString(newUser.getAttributes().get("activeAcademicYearId").getFirst()))
+                                                    .name(newUser.getAttributes().get("academicYearName").getFirst())
+                                                    .generation(Long.parseLong(newUser.getAttributes().get("generation").getFirst()))
+                                                    .build();
 
             sendOtpVerificationCode(user.getEmail(), OTP_ACTION.REGISTRATION);
 
             return UserResponse.builder()
                     .userId(UUID.fromString(userId))
+                    .firstName(newUser.getFirstName())
+                    .lastName(newUser.getLastName())
+                    .username(newUser.getUsername())
                     .fullName(newUser.getFirstName() + " " + newUser.getLastName())
                     .dob(LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()))
                     .gender(newUser.getAttributes().get("gender").getFirst())
                     .email(newUser.getEmail())
                     .isVerified(newUser.isEmailVerified())
                     .role(realmRole.orElse(null))
-                    .generation(generation)
-                    .academicYearName(genName)
-                    .activeAcademicYearId(genUUID)
+                    .activeAcademicYearId(academicYear)
                     .build();
         }
     }
@@ -395,6 +365,66 @@ public class AuthServiceImpl implements AuthService {
         return restClient.post().uri(url)
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .body(form).retrieve();
+    }
+
+    public UserRepresentation buildUserRepresentation(RegisterRequest request) {
+
+        UserRepresentation user = new UserRepresentation();
+        user.setEmail(request.getEmail());
+        user.setUsername(UsernameGeneratorUtil.generateUsername(request.getFirstName(), request.getLastName()));
+        user.setEmailVerified(false);
+        user.setFirstName(request.getFirstName());
+        user.setLastName(request.getLastName());
+        user.setEnabled(true);
+
+        CredentialRepresentation userPassword = new CredentialRepresentation();
+        userPassword.setType(CredentialRepresentation.PASSWORD);
+        userPassword.setValue(request.getPassword());
+        userPassword.setTemporary(false);
+
+        user.setCredentials(List.of(userPassword));
+
+        LocalDate birthDate = request.getBirthdate();
+
+        BirthdateValidator.validate(birthDate, 18, 65);
+
+        LoginRequest loginRequest = LoginRequest.builder()
+                .email(adminUserConfig.getUsername())
+                .password(adminUserConfig.getPassword())
+                .build();
+
+        ResponseEntity<KeycloakTokenResponse> adminResponse = loginHelper(loginRequest).toEntity(KeycloakTokenResponse.class);
+
+        if(adminResponse.getStatusCode().is4xxClientError()){
+            log.error("In register : something went wrong when login to admin account!");
+            throw new BadRequestException("Something went wrong with register!");
+        }
+
+        KeycloakTokenResponse loginResponse = adminResponse.getBody();
+
+        ExternalApiResponse<AcademicYear> activeAcademicYearResponse =
+                academicYearClient.getActiveAcademicYear("Bearer " + loginResponse.getAccessToken());
+
+        if(!activeAcademicYearResponse.getSuccess()){
+            log.error("In register : something went wrong when request active academic year!");
+            throw new BadRequestException("Something went wrong with register!");
+        }
+
+        Map<String, List<String>> attributes = new HashMap<>();
+
+        Long generation = activeAcademicYearResponse.getData().getGeneration();
+        UUID genUUID = activeAcademicYearResponse.getData().getAcademicYearId();
+        String genName = activeAcademicYearResponse.getData().getName();
+
+        attributes.put("generation", List.of(String.valueOf(generation)));
+        attributes.put("activeAcademicYearId", List.of(genUUID.toString()));
+        attributes.put("academicYearName", List.of(genName));
+        attributes.put("birthdate", List.of(request.getBirthdate().toString()));
+        attributes.put("gender", List.of(request.getGender().toLowerCase()));
+
+        user.setAttributes(attributes);
+
+        return user;
     }
 }
 
