@@ -5,20 +5,14 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.Date;
+import java.util.UUID;
 
 @AllArgsConstructor
 @NoArgsConstructor
 @Data
 @Builder
 public class ActiveAcademicYearResponse {
-   String academicYearId;
-   String name;
-   Integer generation;
-   String status;
-   Date startDate;
-   Date endDate;
-   String version;
-   Date createdAt;
-   Date updatedAt;
+   private UUID academicYearId;
+   private String name;
+   private Long generation;
 }

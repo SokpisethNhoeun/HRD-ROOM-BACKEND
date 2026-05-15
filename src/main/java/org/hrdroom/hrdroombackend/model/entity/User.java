@@ -5,8 +5,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
+import java.util.Date;
 import java.util.UUID;
 
 @Data
@@ -23,14 +24,14 @@ public class User {
     private String fullName;
     private String email;
     private String gender;
-    private LocalDate dob;
+    private LocalDate birthdate;
     private String address;
     private String profileImage;
     private Boolean isVerified;
     private UUID roleId;
-    private String role;
     private String timeZone;
-    private OffsetDateTime lastLoginAt;
-    private OffsetDateTime createdAt;
-    private OffsetDateTime updatedAt;
+    private Date lastLoginAt;
+    private Instant createdAt;
+    private Instant updatedAt;
+    private AcademicYear activeAcademicYearId;
 }

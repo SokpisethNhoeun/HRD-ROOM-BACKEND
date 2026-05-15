@@ -10,12 +10,7 @@ import java.util.UUID;
 public interface UserRepository {
 
     @Select("""
-    SELECT u.user_id, u.keycloak_user_id, u.username, u.first_name, u.last_name, u.email,
-           u.gender, u.dob, u.address, u.profile_image, u.is_verified,
-           u.last_login_at, u.time_zone, u.created_at, u.updated_at, u.role_id,
-           r.role_name as role
-    FROM users u
-    JOIN roles r ON u.role_id = r.role_id
+    SELECT * FROM users u JOIN roles r ON u.role_id = r.role_id
     WHERE u.keycloak_user_id = #{userId}
     """)
     User findUserById(UUID userId);
@@ -53,7 +48,7 @@ public interface UserRepository {
         last_name = #{lastName},
         email = #{email},
         gender = #{gender}::gender_enum,
-        dob = #{dob},
+        dob = #{birthdate},
         address = #{address},
         profile_image = #{profileImage},
         is_verified = #{isVerified},
@@ -63,5 +58,4 @@ public interface UserRepository {
     WHERE keycloak_user_id = #{keycloakUserId}
     """)
     void updateUserByKeycloakUserId(User user);
-
 }

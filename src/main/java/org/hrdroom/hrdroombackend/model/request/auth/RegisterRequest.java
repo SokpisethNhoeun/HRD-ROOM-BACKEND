@@ -39,10 +39,10 @@ public class RegisterRequest {
             message = "Password" + ValidationUtils.Messages.STRONG_PASSWORD)
     private String password;
 
-    @NotNull(message = "dateOfBirth" + ValidationUtils.Messages.IS_REQUIRED)
+    @NotNull(message = "birthdate" + ValidationUtils.Messages.IS_REQUIRED)
     @Schema(example = "2000-01-31")
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-    private LocalDate dateOfBirth;
+    private LocalDate birthdate;
 
     @NotBlank(message = "email" + ValidationUtils.Messages.IS_REQUIRED)
     @Email(message = "email" + ValidationUtils.Messages.FORMAT_IS_INVALID)
