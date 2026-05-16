@@ -4,9 +4,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.Builder;
 import lombok.Data;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.time.Instant;
 import java.util.List;
@@ -28,16 +31,24 @@ public class ApiResponse<T> {
     private List<ErrorDetails> errors;
     private String path;
 
+    private static String getCurrentRequestUri() {
+        ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attributes != null) {
+            return attributes.getRequest().getRequestURI();
+        }
+        return null;
+    }
+
     public static <T> ApiResponse<T> success(String message) {
         return ApiResponse.any(message, null);
     }
 
     public static <T> ApiResponse<T> success(String message, T payload) {
-        return ApiResponse.any(message, payload);
+        return ApiResponse.any(message, payload, HttpStatus.OK, true, Instant.now(), null, getCurrentRequestUri());
     }
 
     public static <T> ApiResponse<T> success(String message, T payload, HttpStatus status) {
-        return ApiResponse.any(message, payload, status, true);
+        return ApiResponse.any(message, payload, status, true, Instant.now(), null, getCurrentRequestUri());
     }
 
     public static ApiResponse error(String message, HttpStatus status, HttpServletRequest request) {
@@ -80,6 +91,7 @@ public class ApiResponse<T> {
                 .message(message)
                 .timestamp(timestamp)
                 .errors(errors)
+                .path(getCurrentRequestUri())
                 .build();
     }
 
@@ -91,7 +103,7 @@ public class ApiResponse<T> {
                 .message(message)
                 .timestamp(timestamp)
                 .errors(errors)
-                .path(path)
+                .path(path != null ? path : getCurrentRequestUri())
                 .build();
     }
 

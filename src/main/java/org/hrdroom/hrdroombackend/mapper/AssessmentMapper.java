@@ -11,7 +11,7 @@ import org.mapstruct.Mapping;
 
 import java.util.List;
 
-@Mapper(componentModel = "spring")
+@Mapper(componentModel = "spring", uses = {SubjectMapper.class})
 public interface AssessmentMapper {
 
     AssessmentResponse toResponse(Assessment assessment);

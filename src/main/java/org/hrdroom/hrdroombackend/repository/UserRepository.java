@@ -40,6 +40,12 @@ public interface UserRepository {
     """)
     void updateUserById(@Param("userId") UUID userId, @Param("req") UserProfileUpdateRequest request);
 
+
+    @Update("""
+    UPDATE users SET profile_image = #{url} WHERE user_id = #{userId}
+    """)
+    void updateUserProfileImage(@Param("userId") UUID userId, @Param("url") String url);
+
     @Result(property = "birthdate", column = "dob")
     @Result(property = "academicYearId", column = "academic_year_id")
     @Select("SELECT * FROM users WHERE keycloak_user_id = #{keycloakUserId}")

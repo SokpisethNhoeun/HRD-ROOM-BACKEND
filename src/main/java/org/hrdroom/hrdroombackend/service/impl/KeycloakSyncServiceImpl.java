@@ -86,7 +86,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
 
         if (roleId == null) {
             log.warn("Role '{}' not found in database for user {}. Trying fallback to 'STUDENT'.", roleName, kcUser.getEmail());
-            roleId = roleRepository.findRoleIdByName(UserRole.student.name());
+            roleId = roleRepository.findRoleIdByName(UserRole.STUDENT.getValue());
         }
 
         if (roleId == null) {

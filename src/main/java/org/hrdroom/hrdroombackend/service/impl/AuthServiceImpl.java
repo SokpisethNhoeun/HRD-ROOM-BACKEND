@@ -111,7 +111,7 @@ public class AuthServiceImpl implements AuthService {
                     .toRepresentation();
 
             RoleRepresentation role = adminClient.realm(keycloak.getRealm())
-                    .roles().get(UserRole.student.name().toLowerCase())
+                    .roles().get(UserRole.STUDENT.getValue().toLowerCase())
                     .toRepresentation();
 
             adminClient.realm(keycloak.getRealm())
@@ -128,8 +128,8 @@ public class AuthServiceImpl implements AuthService {
                     .realmLevel()
                     .listAll()
                     .stream()
-                    .filter(roleRepresentation -> roleRepresentation.getName().equals(UserRole.student.name().toLowerCase())
-                            || roleRepresentation.getName().equals(UserRole.teacher.name().toLowerCase()))
+                    .filter(roleRepresentation -> roleRepresentation.getName().equals(UserRole.STUDENT.getValue().toLowerCase())
+                            || roleRepresentation.getName().equals(UserRole.TEACHER.getValue().toLowerCase()))
                     .map(RoleRepresentation::getName).toList().stream().findFirst();
 
             ActiveAcademicYearResponse academicYear = ActiveAcademicYearResponse.builder()

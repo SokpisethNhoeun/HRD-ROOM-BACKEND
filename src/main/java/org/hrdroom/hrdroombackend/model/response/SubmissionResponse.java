@@ -4,7 +4,10 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hrdroom.hrdroombackend.model.entity.SubmissionResource;
+
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -18,4 +21,5 @@ public class SubmissionResponse {
     private String studentName;
     private String assessmentTitle;
     private Boolean isResubmission;
+    private List<SubmissionResource> submissionResources;
 }

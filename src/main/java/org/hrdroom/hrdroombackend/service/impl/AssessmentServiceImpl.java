@@ -1,5 +1,6 @@
 package org.hrdroom.hrdroombackend.service.impl;
 
+import org.hrdroom.hrdroombackend.mapper.SubjectMapper;
 import org.hrdroom.hrdroombackend.mapper.UserMapper;
 import org.hrdroom.hrdroombackend.model.entity.Subject;
 import lombok.RequiredArgsConstructor;
@@ -11,11 +12,13 @@ import org.hrdroom.hrdroombackend.model.entity.Assessment;
 import org.hrdroom.hrdroombackend.model.entity.AssessmentAssign;
 import org.hrdroom.hrdroombackend.model.entity.User;
 import org.hrdroom.hrdroombackend.model.enumeration.AssessmentStatus;
+import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
 import org.hrdroom.hrdroombackend.model.enumeration.assessment.AssessmentSortBy;
 import org.hrdroom.hrdroombackend.model.request.AssessmentAssignRequest;
 import org.hrdroom.hrdroombackend.model.request.AssessmentRequest;
 import org.hrdroom.hrdroombackend.model.response.AssessmentAssignResponse;
 import org.hrdroom.hrdroombackend.model.response.AssessmentResponse;
+import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.repository.AssessmentAssignRepository;
 import org.hrdroom.hrdroombackend.repository.AssessmentRepository;
 import org.hrdroom.hrdroombackend.repository.SubjectRepository;
@@ -38,6 +41,9 @@ public class AssessmentServiceImpl implements AssessmentService {
     private final AssessmentMapper assessmentMapper;
     private final UserAuthenticated userAuthenticated;
     private final UserMapper userMapper;
+    private final SubjectMapper subjectMapper;
+
+    private final UUID MOCKUP_CLASSROOM_ID = UUID.fromString("3fa85f64-5717-4562-b3fc-2c963f66afa6");
 
     @Override
     public AssessmentResponse createAssessment(AssessmentRequest request) {
@@ -54,18 +60,29 @@ public class AssessmentServiceImpl implements AssessmentService {
         assessment.setStatus(AssessmentStatus.IN_PROGRESS);
         assessment.setCreatedTimeZone(currentUser.getTimeZone() == null ? "Asia/Phnom_Penh" : currentUser.getTimeZone());
 
-        return assessmentRepository.insert(assessment);
+        Assessment inserted = assessmentRepository.insert(assessment);
+        return assessmentMapper.toResponse(inserted);
     }
 
     @Override
     public AssessmentResponse getAssessmentById(UUID assessmentId) {
+
+        UserResponse currentUser = userAuthenticated.getCurrentUser();
+
         Assessment assessment = assessmentRepository.findById(assessmentId);
+
         if (assessment == null) {
             throw new ResourceNotFoundException("Assessment not found with id: " + assessmentId);
         }
+
         AssessmentResponse response = assessmentMapper.toResponse(assessment);
-        response.setSubject(subjectRepository.findById(assessment.getSubjectId()));
-        response.setCreatedBy(userRepository.findUserByInternalId(assessment.getUserId()));
+
+        response.setAssignedBy(userRepository.findUserByInternalId(assessment.getUserId()));
+
+        if (!currentUser.getRole().equals(UserRole.STUDENT.getValue())) {
+
+        }
+
         return response;
     }
 
@@ -75,8 +92,7 @@ public class AssessmentServiceImpl implements AssessmentService {
         List<Assessment> assessments = assessmentRepository.findByUserId(currentUser.getUserId());
         return assessments.stream().map(assessment -> {
             AssessmentResponse response = assessmentMapper.toResponse(assessment);
-            response.setSubject(subjectRepository.findById(assessment.getSubjectId()));
-            response.setCreatedBy(userRepository.findUserByInternalId(assessment.getUserId()));
+            response.setAssignedBy(userRepository.findUserByInternalId(assessment.getUserId()));
             return response;
         }).toList();
     }
@@ -108,8 +124,8 @@ public class AssessmentServiceImpl implements AssessmentService {
         assessmentRepository.update(updateData);
         
         AssessmentResponse response = assessmentMapper.toResponse(updateData);
-        response.setSubject(subject);
-        response.setCreatedBy(userRepository.findUserByInternalId(updateData.getUserId()));
+        response.setSubject(subjectMapper.toResponse(subject));
+        response.setAssignedBy(userRepository.findUserByInternalId(updateData.getUserId()));
         return response;
     }
 
@@ -142,6 +158,10 @@ public class AssessmentServiceImpl implements AssessmentService {
 
         if (assessmentAssignRepository.existsByClassroomIdAndAssessmentId(request.getClassroomId(), request.getAssessmentId())) {
             throw new ConflictException("Assessment is already assigned to this classroom");
+        }
+
+        if(!request.getClassroomId().equals(MOCKUP_CLASSROOM_ID)){
+            throw new ResourceNotFoundException("Classroom not found with id: " + request.getClassroomId());
         }
 
         AssessmentAssign assessmentAssign = assessmentMapper.toAssignEntity(request);
@@ -189,6 +209,6 @@ public class AssessmentServiceImpl implements AssessmentService {
         if(page < 1) page = 1;
         if(size < 1) size = 10;
 
-        return assessmentRepository.findAll((page - 1) * size, size, sortBy);
+        return assessmentMapper.toResponseList(assessmentRepository.findAll((page - 1) * size, size, sortBy));
     }
 }

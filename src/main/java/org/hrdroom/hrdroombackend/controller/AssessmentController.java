@@ -11,8 +11,11 @@ import org.hrdroom.hrdroombackend.model.request.AssessmentRequest;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.AssessmentAssignResponse;
 import org.hrdroom.hrdroombackend.model.response.AssessmentResponse;
+import org.hrdroom.hrdroombackend.model.response.SubmissionResponse;
 import org.hrdroom.hrdroombackend.service.AssessmentService;
+import org.hrdroom.hrdroombackend.service.SubmissionService;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -27,7 +30,7 @@ import java.util.UUID;
 public class AssessmentController {
 
     private final AssessmentService assessmentService;
-
+    private final SubmissionService submissionService;
 
     @GetMapping
     @Operation(summary = "Get all assessment data")
@@ -109,5 +112,12 @@ public class AssessmentController {
     public ApiResponse<List<AssessmentAssignResponse>> getAssignmentsByClassroomId(@PathVariable UUID classroomId) {
         List<AssessmentAssignResponse> response = assessmentService.getAssignmentsByClassroomId(classroomId);
         return ApiResponse.success("Assignments retrieved successfully", response);
+    }
+
+    @Operation(summary = "Fetch specific submission by assessment's id")
+    @GetMapping("/{assessmentId}/submissions")
+    public ResponseEntity<ApiResponse<List<SubmissionResponse>>> getSubmissionByAssessmentId(@PathVariable UUID assessmentId){
+        List<SubmissionResponse> submissionResponse = submissionService.getSubmissionByAssessmentId(assessmentId);
+        return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.success("Submission fetch successfully",submissionResponse));
     }
 }

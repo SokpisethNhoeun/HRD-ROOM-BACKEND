@@ -61,15 +61,15 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
     public String extractUserRole(@NonNull Jwt jwt) {
         List<String> roles = getRoles(jwt);
 
-        if (roles.contains(UserRole.student.name().toLowerCase())) {
-            return UserRole.student.name().toLowerCase();
+        if (roles.contains(UserRole.STUDENT.getValue().toLowerCase())) {
+            return UserRole.STUDENT.getValue().toLowerCase();
         }
 
-        if (roles.contains("instructor") || roles.contains(UserRole.teacher.name().toLowerCase())) {
-            return UserRole.teacher.name().toLowerCase();
+        if (roles.contains("instructor") || roles.contains(UserRole.TEACHER.getValue().toLowerCase())) {
+            return UserRole.TEACHER.getValue().toLowerCase();
         }
 
-        return UserRole.student.name().toLowerCase();
+        return UserRole.STUDENT.getValue().toLowerCase();
     }
 
     public String extractEmail(@NonNull Jwt jwt) {

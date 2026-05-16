@@ -19,18 +19,21 @@ public interface AssessmentRepository {
             #{createdTimeZone}, #{userId}, #{subjectId})
     RETURNING *;
     """)
-    @Result(property = "subject", column = "subject_id", one = @One(select = "org.hrdroom.hrdroombackend.repository.SubjectRepository.findById"))
-    @Result(property = "createdBy", column = "user_id", one = @One(select = "org.hrdroom.hrdroombackend.repository.UserRepository.findUserByInternalId"))
-    AssessmentResponse insert(Assessment assessment);
+    @Results(id = "AssessmentMap", value = {
+        @Result(property = "subjectId", column = "subject_id"),
+        @Result(property = "subject", column = "subject_id", one = @One(select = "org.hrdroom.hrdroombackend.repository.SubjectRepository.findById"))
+    })
+    Assessment insert(Assessment assessment);
 
     @Select("SELECT * FROM assessments WHERE assessment_id = #{assessmentId} AND is_deleted = false")
+    @ResultMap("AssessmentMap")
     Assessment findById(UUID assessmentId);
 
-    @Result(property = "subject", column = "subject_id", one = @One(select = "org.hrdroom.hrdroombackend.repository.SubjectRepository.findById"))
-    @Result(property = "createdBy", column = "user_id", one = @One(select = "org.hrdroom.hrdroombackend.repository.UserRepository.findUserByInternalId"))
+    @ResultMap("AssessmentMap")
     @Select("SELECT * FROM assessments WHERE is_deleted = false ORDER BY #{sortBy.value} OFFSET #{page} LIMIT #{size}")
-    List<AssessmentResponse> findAll(Integer page, Integer size, AssessmentSortBy sortBy);
+    List<Assessment> findAll(Integer page, Integer size, AssessmentSortBy sortBy);
 
+    @ResultMap("AssessmentMap")
     @Select("SELECT * FROM assessments WHERE user_id = #{userId} AND is_deleted = false ORDER BY created_at DESC")
     List<Assessment> findByUserId(UUID userId);
 

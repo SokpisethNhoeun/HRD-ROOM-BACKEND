@@ -33,4 +33,5 @@ public class Assessment {
     private Instant updatedAt;
     private UUID userId;
     private UUID subjectId;
+    private Subject subject;
 }

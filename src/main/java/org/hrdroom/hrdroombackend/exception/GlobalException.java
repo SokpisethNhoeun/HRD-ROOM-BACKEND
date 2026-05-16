@@ -66,6 +66,25 @@ public class GlobalException {
                         .build());
     }
 
+    @ExceptionHandler(UnsupportedMediaUploadException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnsupportedMediaUploadException(
+            UnsupportedMediaUploadException e,
+            HttpServletRequest request
+    ) {
+
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .body(ApiResponse.<Void>builder()
+                        .message(e.getMessage())
+                        .payload(null)
+                        .status(HttpStatus.UNSUPPORTED_MEDIA_TYPE.value())
+                        .code(HttpStatus.UNSUPPORTED_MEDIA_TYPE.name())
+                        .isSuccess(false)
+                        .timestamp(Instant.now())
+                        .errors(List.of(e.getErrorDetails()))
+                        .path(request.getRequestURI())
+                        .build());
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiResponse<Void>> handleResourceNotFoundException(
             ResourceNotFoundException e,
