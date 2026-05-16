@@ -38,13 +38,13 @@ public class UserProfileServiceImpl implements UserProfileService {
     @Override
     public UserResponse getUserById(UUID userId) {
 
-        User user = userRepository.findUserById(userId);
+        UserResponse user = userMapper.toUserResponse(userRepository.findUserById(userId));
 
         if (user == null) {
             throw new ResourceNotFoundException("User not found");
         }
 
-        return userMapper.toUserResponse(user);
+        return user;
     }
 
     @Transactional

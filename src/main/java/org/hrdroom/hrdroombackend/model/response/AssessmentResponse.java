@@ -4,6 +4,9 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hrdroom.hrdroombackend.model.entity.Subject;
+import org.hrdroom.hrdroombackend.model.entity.User;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -12,11 +15,14 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class AssessmentResponse {
-    private UUID taskId;
+    private UUID assessmentId;
     private String title;
     private String status;
-    private String taskType;
+    private String assessmentType;
     private Instant dueAt;
-    private String subjectName; // From JOIN
-    private String creatorName; // From JOIN (User)
+    private Instant startAt;
+    private Integer requiredDailyMinutes;
+    private Integer maxScore;
+    private User createdBy;
+    private Subject subject;
 }

@@ -4,8 +4,9 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hrdroom.hrdroombackend.model.enumeration.AssessmentStatus;
 import org.hrdroom.hrdroombackend.model.enumeration.AssessmentType;
-import org.hrdroom.hrdroombackend.model.enumeration.TaskType;
+import org.hrdroom.hrdroombackend.model.response.UserResponse;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -20,8 +21,8 @@ public class Assessment {
     private String gradingRubric;
     private String description;
     private Integer maxScore;
-    private TaskType taskType; // ENUM
-    private AssessmentType status;   // ENUM
+    private AssessmentType assessmentType; // ENUM
+    private AssessmentStatus status;   // ENUM
     private Instant startAt;
     private Instant dueAt;
     private Integer requiredDailyMinutes;

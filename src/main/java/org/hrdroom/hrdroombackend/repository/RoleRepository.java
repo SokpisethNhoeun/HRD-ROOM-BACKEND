@@ -9,5 +9,8 @@ import java.util.UUID;
 public interface RoleRepository {
 
     @Select("SELECT role_name FROM roles WHERE role_id = #{roleId}")
-    String findRoleById(UUID roleId);
+    String findRoleNameById(UUID roleId);
+
+    @Select("SELECT role_id FROM roles WHERE UPPER(TRIM(role_name)) = UPPER(TRIM(#{roleName}))")
+    UUID findRoleIdByName(String roleName);
 }

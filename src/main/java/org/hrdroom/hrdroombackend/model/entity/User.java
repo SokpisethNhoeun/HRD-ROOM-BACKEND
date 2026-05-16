@@ -30,5 +30,5 @@ public class User {
     private Instant createdAt;
     private Instant updatedAt;
     private UUID roleId;
-    private AcademicYear activeAcademicYearId;
+    private UUID academicYearId;
 }

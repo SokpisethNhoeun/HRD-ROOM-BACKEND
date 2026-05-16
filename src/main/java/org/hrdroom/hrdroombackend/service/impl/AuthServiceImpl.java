@@ -67,11 +67,7 @@ public class AuthServiceImpl implements AuthService {
                 .users()
                 .searchByEmail(loginRequest.getEmail(), true);
 
-        RestClient.ResponseSpec response = loginHelper(loginRequest);
-
-        if(response.toBodilessEntity().getStatusCode().is4xxClientError()){
-            throw new UnAuthorizedAccessException("Invalid email or password!");
-        }
+        ResponseEntity<KeycloakTokenResponse> tokenResponse = loginHelper(loginRequest).toEntity(KeycloakTokenResponse.class);
 
         if (!user.isEmpty()) {
             if (!user.getFirst().isEmailVerified()) {
@@ -79,7 +75,11 @@ public class AuthServiceImpl implements AuthService {
             }
         }
 
-        return loginResponseMapper.toLoginResponse(response.toEntity(KeycloakTokenResponse.class).getBody());
+        if(tokenResponse.getStatusCode().is4xxClientError()){
+            throw new UnAuthorizedAccessException("Invalid email or password!");
+        }
+
+        return loginResponseMapper.toLoginResponse(tokenResponse.getBody());
     }
 
     @Override
@@ -145,8 +145,7 @@ public class AuthServiceImpl implements AuthService {
                     .firstName(newUser.getFirstName())
                     .lastName(newUser.getLastName())
                     .username(newUser.getUsername())
-                    .fullName(newUser.getFirstName() + " " + newUser.getLastName())
-                    .dob(LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()))
+                    .birthdate(LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()))
                     .gender(newUser.getAttributes().get("gender").getFirst())
                     .email(newUser.getEmail())
                     .isVerified(newUser.isEmailVerified())
@@ -319,16 +318,16 @@ public class AuthServiceImpl implements AuthService {
         form.add("client_secret", keycloak.getClientSecret());
         form.add("refresh_token", refreshTokenRequest.getRefreshToken());
 
-        RestClient.ResponseSpec response = restClient.post().uri(url)
+        ResponseEntity<KeycloakTokenResponse> responseEntity = restClient.post().uri(url)
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                .body(form).retrieve();
+                .body(form).retrieve()
+                .toEntity(KeycloakTokenResponse.class);
 
-        if(response.toBodilessEntity().getStatusCode().is4xxClientError()){
+        if(responseEntity.getStatusCode().is4xxClientError()){
             throw new RuntimeException("Invalid refresh token");
         }
 
-
-        return response.toEntity(LoginResponse.class).getBody();
+        return loginResponseMapper.toLoginResponse(responseEntity.getBody());
     }
 
     private void validateCurrentPassword(String username, String currentPassword) {

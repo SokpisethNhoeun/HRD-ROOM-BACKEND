@@ -20,14 +20,12 @@ public class UserResponse {
     private String username;
     private String firstName;
     private String lastName;
-    private String fullName;
     private String email;
     private Boolean isVerified;
     private String gender;
-    private LocalDate dob;
+    private LocalDate birthdate;
     private String address;
     private String profileImage;
     private String role;
-
     private ActiveAcademicYearResponse activeAcademicYearId;
 }
