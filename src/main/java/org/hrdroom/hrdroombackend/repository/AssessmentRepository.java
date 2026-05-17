@@ -2,6 +2,8 @@ package org.hrdroom.hrdroombackend.repository;
 
 import org.apache.ibatis.annotations.*;
 import org.hrdroom.hrdroombackend.model.entity.Assessment;
+import org.hrdroom.hrdroombackend.model.enumeration.assessment.AssessmentSortBy;
+import org.hrdroom.hrdroombackend.model.response.AssessmentResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -9,19 +11,29 @@ import java.util.UUID;
 @Mapper
 public interface AssessmentRepository {
 
-    @Insert("""
+    @Select("""
     INSERT INTO assessments (title, grading_rubric, description, max_score, assessment_type, status, start_at, due_at, 
                            required_daily_minutes, allow_late_submissions, created_time_zone, user_id, subject_id)
     VALUES (#{title}, #{gradingRubric}, #{description}, #{maxScore}, #{assessmentType}::assessment_type_enum, 
             #{status}::assessment_status_enum, #{startAt}, #{dueAt}, #{requiredDailyMinutes}, #{allowLateSubmissions}, 
             #{createdTimeZone}, #{userId}, #{subjectId})
+    RETURNING *;
     """)
-    @Options(useGeneratedKeys = true, keyProperty = "assessmentId")
-    void insert(Assessment assessment);
+    @Results(id = "AssessmentMap", value = {
+        @Result(property = "subjectId", column = "subject_id"),
+        @Result(property = "subject", column = "subject_id", one = @One(select = "org.hrdroom.hrdroombackend.repository.SubjectRepository.findById"))
+    })
+    Assessment insert(Assessment assessment);
 
     @Select("SELECT * FROM assessments WHERE assessment_id = #{assessmentId} AND is_deleted = false")
+    @ResultMap("AssessmentMap")
     Assessment findById(UUID assessmentId);
 
+    @ResultMap("AssessmentMap")
+    @Select("SELECT * FROM assessments WHERE is_deleted = false ORDER BY #{sortBy.value} OFFSET #{page} LIMIT #{size}")
+    List<Assessment> findAll(Integer page, Integer size, AssessmentSortBy sortBy);
+
+    @ResultMap("AssessmentMap")
     @Select("SELECT * FROM assessments WHERE user_id = #{userId} AND is_deleted = false ORDER BY created_at DESC")
     List<Assessment> findByUserId(UUID userId);
 

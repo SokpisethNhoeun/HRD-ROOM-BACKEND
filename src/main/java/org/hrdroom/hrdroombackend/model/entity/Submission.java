@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hrdroom.hrdroombackend.model.enumeration.SubmissionStatus;
+import org.hrdroom.hrdroombackend.model.response.UserResponse;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -21,6 +22,6 @@ public class Submission {
     private Boolean isDeleted;
     private String studentNotes;
     private Instant updatedAt;
-    private UUID userId;
-    private UUID taskId;
+    private User user;
+    private Assessment assessment;
 }

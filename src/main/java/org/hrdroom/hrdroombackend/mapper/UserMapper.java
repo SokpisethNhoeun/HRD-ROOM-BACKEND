@@ -9,17 +9,18 @@ import org.mapstruct.Mapping;
 @Mapper(componentModel = "spring")
 public interface UserMapper {
 
+    @Mapping(target = "activeAcademicYearId.academicYearId", source = "academicYearId")
     @Mapping(target = "role", source = "roleId")
     UserResponse toUserResponse(User user);
 
     @Mapping(target = "userId", source = "userId")
-    @Mapping(target = "fullName", source = "name")
     @Mapping(target = "isVerified", source = "emailVerified")
-    @Mapping(target = "dob", source = "birthdate")
     @Mapping(target = "profileImage", source = "profileImageUrl")
     @Mapping(target = "role", ignore = true)
     @Mapping(target = "activeAcademicYearId", ignore = true)
     UserResponse toUserResponse(KeycloakUserInfoResponse keycloakUserInfoResponse);
 
+
+    @Mapping(target = "academicYearId", source = "activeAcademicYearId.academicYearId")
     User toUser(UserResponse userResponse);
 }

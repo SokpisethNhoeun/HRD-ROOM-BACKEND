@@ -38,7 +38,6 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
     public UserResponse convert(@NonNull Jwt jwt) {
         return UserResponse.builder()
                 .userId(UUID.fromString(jwt.getSubject()))
-                .fullName(jwt.getClaimAsString("name"))
                 .email(jwt.getClaimAsString("email"))
                 .isVerified(Boolean.TRUE.equals(jwt.getClaim("email_verified")))
                 .role(extractUserRole(jwt))
@@ -62,15 +61,15 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
     public String extractUserRole(@NonNull Jwt jwt) {
         List<String> roles = getRoles(jwt);
 
-        if (roles.contains(UserRole.student.name().toLowerCase())) {
-            return UserRole.student.name().toLowerCase();
+        if (roles.contains(UserRole.STUDENT.getValue().toLowerCase())) {
+            return UserRole.STUDENT.getValue().toLowerCase();
         }
 
-        if (roles.contains("instructor") || roles.contains(UserRole.teacher.name().toLowerCase())) {
-            return UserRole.teacher.name().toLowerCase();
+        if (roles.contains("instructor") || roles.contains(UserRole.TEACHER.getValue().toLowerCase())) {
+            return UserRole.TEACHER.getValue().toLowerCase();
         }
 
-        return UserRole.student.name().toLowerCase();
+        return UserRole.STUDENT.getValue().toLowerCase();
     }
 
     public String extractEmail(@NonNull Jwt jwt) {
@@ -119,10 +118,20 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
 
         Jwt jwt = jwtDecoder.decode(token);
 
+        String id = jwt.getClaimAsString("activeAcademicYearId");
+        if (id == null) id = jwt.getClaimAsString("academic_year_id");
+        if (id == null) id = jwt.getClaimAsString("academicYearId");
+        
+        if (id == null) return null;
+
+        String gen = jwt.getClaimAsString("generation");
+        String name = jwt.getClaimAsString("academicYearName");
+        if (name == null) name = jwt.getClaimAsString("academic_year_name");
+
         return AcademicYear.builder()
-                .academicYearId(UUID.fromString(jwt.getClaimAsString("activeAcademicYearId")))
-                .generation(jwt.getClaim("generation"))
-                .name(jwt.getClaimAsString("academicYearName"))
+                .academicYearId(UUID.fromString(id))
+                .generation(gen != null ? Long.parseLong(gen) : null)
+                .name(name)
                 .build();
     }
 

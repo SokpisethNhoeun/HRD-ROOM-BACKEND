@@ -1,22 +1,33 @@
 package org.hrdroom.hrdroombackend.model.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hrdroom.hrdroombackend.model.entity.AssessmentAssign;
+
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class AssessmentResponse {
-    private UUID taskId;
+    private UUID assessmentId;
     private String title;
     private String status;
-    private String taskType;
+    private String description;
+    private String gradingRubric;
+    private String assessmentType;
     private Instant dueAt;
-    private String subjectName; // From JOIN
-    private String creatorName; // From JOIN (User)
+    private Instant startAt;
+    private Integer requiredDailyMinutes;
+    private Integer maxScore;
+    private AssignedByResponse assignedBy;
+    private SubjectResponse subject;
+    private List<SubmissionResponse> studentWorks;
 }

@@ -9,18 +9,12 @@ import org.hrdroom.hrdroombackend.model.enumeration.ResourceType;
 import java.time.Instant;
 import java.util.UUID;
 
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
-public class Resource {
-    private UUID taskResourceId; // or submissionResourceId
-    private String fileName;
-    private String resourcesUrl;
-    private String mimeType;
-    private Integer fileSizeByes;
-    private ResourceType resourceType; // ENUM
-    private Instant updatedAt;
-    private Instant createdAt;
-    private UUID taskId; // or submissionId
+public class Resource{
+    protected String fileName;
+    protected String resourcesUrl;
+    protected String mimeType;
+    protected Integer fileSizeByes;
+    protected ResourceType resourceType;
+    protected Instant updatedAt;
+    protected Instant createdAt;
 }

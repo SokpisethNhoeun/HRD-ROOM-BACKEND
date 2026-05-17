@@ -8,9 +8,11 @@ import org.hrdroom.hrdroombackend.model.entity.AcademicYear;
 import org.hrdroom.hrdroombackend.model.entity.User;
 import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
 import org.hrdroom.hrdroombackend.model.response.keycloak.KeycloakUserInfoResponse;
+import org.hrdroom.hrdroombackend.repository.RoleRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.KeycloakSyncService;
 import org.keycloak.admin.client.Keycloak;
+import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
     private final KeycloakConfig keycloakConfig;
     private final UserRepository userRepository;
     private final UserMapper userMapper;
+    private final RoleRepository roleRepository;
 
     /**
      * Synchronizes all users from Keycloak to the local database.
@@ -80,17 +83,20 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
         User existingUser = userRepository.findByKeycloakUserId(keycloakUserId);
 
         String roleName = extractRole(kcUser);
-        UUID roleId = userRepository.findRoleIdByName(roleName);
+        UUID roleId = roleRepository.findRoleIdByName(roleName);
 
         if (roleId == null) {
             log.warn("Role '{}' not found in database for user {}. Trying fallback to 'STUDENT'.", roleName, kcUser.getEmail());
-            roleId = userRepository.findRoleIdByName(UserRole.student.name());
+            roleId = roleRepository.findRoleIdByName(UserRole.STUDENT.getValue());
         }
 
         if (roleId == null) {
             log.error("CRITICAL: Role 'STUDENT' also not found in database. Cannot sync user {}. Please ensure your 'roles' table is populated as per schema.sql.", kcUser.getEmail());
             return;
         }
+
+        String ayIdStr = extractAttribute(kcUser, "activeAcademicYearId");
+        UUID ayId = (ayIdStr != null) ? UUID.fromString(ayIdStr) : null;
 
         User user = User.builder()
                 .keycloakUserId(keycloakUserId)
@@ -105,6 +111,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
                 .profileImage(extractAttribute(kcUser, "profile_image"))
                 .roleId(roleId)
                 .timeZone("Asia/Phnom_Penh")
+                .academicYearId(ayId)
                 .build();
 
         if (existingUser == null) {
@@ -125,11 +132,10 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
                 .realmLevel()
                 .listAll()
                 .stream()
-                .map(r -> r.getName().toLowerCase())
-                .toList();
+                .map(RoleRepresentation::getName).toList();
 
         if (roles.contains("instructor") || roles.contains("teacher")) {
-            return "instructor";
+            return "teacher";
         }
         return "student";
     }
