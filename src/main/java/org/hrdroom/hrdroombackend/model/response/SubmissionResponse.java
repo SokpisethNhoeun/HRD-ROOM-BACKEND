@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hrdroom.hrdroombackend.model.entity.SubmissionResource;
+import org.hrdroom.hrdroombackend.model.enumeration.SubmissionStatus;
 
 import java.time.Instant;
 import java.util.List;
@@ -16,7 +17,7 @@ import java.util.UUID;
 @Builder
 public class SubmissionResponse {
     private UUID submissionId;
-    private String status;
+    private SubmissionStatus status;
     private Instant submittedAt;
     private String studentName;
     private String assessmentTitle;

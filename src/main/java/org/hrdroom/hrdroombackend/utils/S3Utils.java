@@ -3,7 +3,7 @@ package org.hrdroom.hrdroombackend.utils;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.SneakyThrows;
-import org.hrdroom.hrdroombackend.exception.BadRequestException;
+import org.hrdroom.hrdroombackend.config.AppConfig;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.exception.UnsupportedMediaUploadException;
 import org.hrdroom.hrdroombackend.model.entity.FileMetaData;
@@ -20,7 +20,6 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
 
 import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -57,7 +56,7 @@ public class S3Utils {
 
     @SneakyThrows
     public FileMetaData uploadFile(MultipartFile file) {
-        return uploadFile(null, file);
+        return uploadFile(StorageFolder.OTHERS, file);
     }
 
     @SneakyThrows
@@ -66,7 +65,7 @@ public class S3Utils {
     }
 
     @SneakyThrows
-    public FileMetaData uploadFile(StorageFolder folder, MultipartFile file) {
+    public FileMetaData uploadFile(StorageFolder storageFolder, MultipartFile file) {
 
         createBucketIfNotExists(bucketName);
 
@@ -76,7 +75,7 @@ public class S3Utils {
 
         String extension = originalFileName.substring(originalFileName.lastIndexOf("."));
 
-        if(!isImageFile(extension) && folder == StorageFolder.PROFILES){
+        if(!isImageFile(extension) && storageFolder == StorageFolder.PROFILES){
            throw new UnsupportedMediaUploadException("Unsupported file type",
                    ErrorDetails.builder()
                            .field(null)
@@ -86,7 +85,7 @@ public class S3Utils {
                            .build());
         }
 
-        String uniqueName = folder.getPath() + "/" + UUID.randomUUID() + extension;
+        String uniqueName = UUID.randomUUID() + extension;
 
         PutObjectRequest putObjectRequest = PutObjectRequest.builder()
                 .bucket(bucketName)
@@ -97,7 +96,7 @@ public class S3Utils {
         s3Client.putObject(putObjectRequest, RequestBody.fromInputStream(file.getInputStream(), fileSize));
 
         String fileUrl = ServletUriComponentsBuilder.fromCurrentContextPath()
-                .path("/files/" + uniqueName)
+                .path("/api/" + AppConfig.API_VERSION + "/files/" + uniqueName)
                 .toUriString();
 
         return FileMetaData.builder()
@@ -121,7 +120,7 @@ public class S3Utils {
                             .build());
             return new InputStreamResource(inputStream);
         } catch (NoSuchKeyException e) {
-            throw new ResourceNotFoundException("File '" + fileName + "' not found in S3 bucket");
+            throw new ResourceNotFoundException("This file doesn't exist");
         }
     }
 }

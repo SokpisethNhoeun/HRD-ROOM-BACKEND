@@ -1,33 +1,28 @@
 package org.hrdroom.hrdroombackend.service.impl;
 
 import org.hrdroom.hrdroombackend.mapper.SubjectMapper;
+import org.hrdroom.hrdroombackend.mapper.SubmissionMapper;
 import org.hrdroom.hrdroombackend.mapper.UserMapper;
-import org.hrdroom.hrdroombackend.model.entity.Subject;
+import org.hrdroom.hrdroombackend.model.entity.*;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.exception.ConflictException;
 import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.mapper.AssessmentMapper;
-import org.hrdroom.hrdroombackend.model.entity.Assessment;
-import org.hrdroom.hrdroombackend.model.entity.AssessmentAssign;
-import org.hrdroom.hrdroombackend.model.entity.User;
 import org.hrdroom.hrdroombackend.model.enumeration.AssessmentStatus;
+import org.hrdroom.hrdroombackend.model.enumeration.ResourceType;
 import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
 import org.hrdroom.hrdroombackend.model.enumeration.assessment.AssessmentSortBy;
 import org.hrdroom.hrdroombackend.model.request.AssessmentAssignRequest;
 import org.hrdroom.hrdroombackend.model.request.AssessmentRequest;
-import org.hrdroom.hrdroombackend.model.response.AssessmentAssignResponse;
-import org.hrdroom.hrdroombackend.model.response.AssessmentResponse;
-import org.hrdroom.hrdroombackend.model.response.UserResponse;
-import org.hrdroom.hrdroombackend.repository.AssessmentAssignRepository;
-import org.hrdroom.hrdroombackend.repository.AssessmentRepository;
-import org.hrdroom.hrdroombackend.repository.SubjectRepository;
-import org.hrdroom.hrdroombackend.repository.UserRepository;
+import org.hrdroom.hrdroombackend.model.response.*;
+import org.hrdroom.hrdroombackend.repository.*;
 import org.hrdroom.hrdroombackend.service.AssessmentService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -44,6 +39,9 @@ public class AssessmentServiceImpl implements AssessmentService {
     private final SubjectMapper subjectMapper;
 
     private final UUID MOCKUP_CLASSROOM_ID = UUID.fromString("3fa85f64-5717-4562-b3fc-2c963f66afa6");
+    private final SubmissionMapper submissionMapper;
+    private final SubmissionRepository submissionRepository;
+    private final SubmissionResourceRepository submissionResourceRepository;
 
     @Override
     public AssessmentResponse createAssessment(AssessmentRequest request) {
@@ -77,10 +75,33 @@ public class AssessmentServiceImpl implements AssessmentService {
 
         AssessmentResponse response = assessmentMapper.toResponse(assessment);
 
-        response.setAssignedBy(userRepository.findUserByInternalId(assessment.getUserId()));
+        User assignedBy = userRepository.findUserByInternalId(assessment.getUserId());
+
+        AssignedByResponse assignedByResponse = AssignedByResponse.builder()
+                .userId(assignedBy.getUserId())
+                .fullName(assignedBy.getFullName())
+                .build();
+
+        response.setAssignedBy(assignedByResponse);
 
         if (!currentUser.getRole().equals(UserRole.STUDENT.getValue())) {
+            List<Submission> submissions = submissionRepository.findByAssessmentId(assessmentId);
 
+            List<SubmissionResponse> submissionResponses = submissions.stream().map(submission -> SubmissionResponse.builder()
+                    .submissionId(submission.getSubmissionId())
+                    .status(submission.getStatus())
+                    .submittedAt(submission.getSubmittedAt())
+                    .studentName(submission.getUser().getFullName())
+                    .assessmentTitle(submission.getAssessment().getTitle())
+                    .isResubmission(submission.getIsResubmission())
+                    .submissionResources(submissionResourceRepository.findAllBySubmissionId(submission.getSubmissionId()).stream().map(submissionResource -> {
+                        submissionResource
+                                .setResourceType(!Objects.equals(submissionResource.getMimeType(), ResourceType.LINK.name()) ? ResourceType.FILE : ResourceType.LINK);
+                        return submissionResource;
+                    }).toList())
+                    .build()).toList();
+
+            response.setStudentWorks(submissionResponses);
         }
 
         return response;
@@ -92,7 +113,16 @@ public class AssessmentServiceImpl implements AssessmentService {
         List<Assessment> assessments = assessmentRepository.findByUserId(currentUser.getUserId());
         return assessments.stream().map(assessment -> {
             AssessmentResponse response = assessmentMapper.toResponse(assessment);
-            response.setAssignedBy(userRepository.findUserByInternalId(assessment.getUserId()));
+
+            User assignedBy = userRepository.findUserByInternalId(assessment.getUserId());
+
+            AssignedByResponse assignedByResponse = AssignedByResponse.builder()
+                    .userId(assignedBy.getUserId())
+                    .fullName(assignedBy.getFullName())
+                    .build();
+
+            response.setAssignedBy(assignedByResponse);
+
             return response;
         }).toList();
     }
@@ -125,7 +155,17 @@ public class AssessmentServiceImpl implements AssessmentService {
         
         AssessmentResponse response = assessmentMapper.toResponse(updateData);
         response.setSubject(subjectMapper.toResponse(subject));
-        response.setAssignedBy(userRepository.findUserByInternalId(updateData.getUserId()));
+
+
+        User assignedBy = userRepository.findUserByInternalId(assessmentId);
+
+        AssignedByResponse assignedByResponse = AssignedByResponse.builder()
+                .userId(assignedBy.getUserId())
+                .fullName(assignedBy.getFullName())
+                .build();
+
+        response.setAssignedBy(assignedByResponse);
+
         return response;
     }
 

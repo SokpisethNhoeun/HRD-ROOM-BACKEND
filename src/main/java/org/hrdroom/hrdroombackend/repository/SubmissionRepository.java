@@ -27,4 +27,8 @@ public interface SubmissionRepository {
     @ResultMap("submissionMapper")
     @Select("SELECT * FROM submissions WHERE assessment_id = #{assessmentId}")
     List<Submission> findByAssessmentId(UUID assessmentId);
+
+    @ResultMap("submissionMapper")
+    @Select("SELECT * FROM submissions WHERE assessment_id = #{assessmentId} AND user_id = #{userId}")
+    List<Submission> findCurrentUserByAssessmentId(UUID userId, UUID assessmentId);
 }

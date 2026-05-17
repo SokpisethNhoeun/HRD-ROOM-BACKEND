@@ -25,6 +25,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -68,6 +69,12 @@ public class SubmissionServiceImpl implements SubmissionService {
             submission.setStatus(SubmissionStatus.SUBMITTED);
         }
 
+        List<Submission> submissions = submissionRepository.findCurrentUserByAssessmentId(user.getUserId(), assessment.getAssessmentId());
+
+        if(!submissions.isEmpty()){
+            submission.setStatus(SubmissionStatus.RESUBMITTED);
+        }
+
         submission.setUser(userMapper.toUser(user));
         submission.setSubmittedAt(Instant.now());
         submission.setUpdatedAt(Instant.now());
@@ -109,7 +116,17 @@ public class SubmissionServiceImpl implements SubmissionService {
 
         submissionResponse.setStudentName(submission.getUser().getFullName());
         submissionResponse.setAssessmentTitle(submission.getAssessment().getTitle());
-        submissionResponse.setSubmissionResources(submissionResourceRepository.findAllBySubmissionId(submission.getSubmissionId()));
+
+        List<SubmissionResource> submissionResources = submissionResourceRepository.findAllBySubmissionId(submission.getSubmissionId());
+
+        submissionResources = submissionResources.stream().map(submissionResource -> {
+            submissionResource
+                    .setResourceType(!Objects.equals(submissionResource.getMimeType(), ResourceType.LINK.name()) ? ResourceType.FILE : ResourceType.LINK);
+            return submissionResource;
+        }).toList();
+
+        submissionResponse.setSubmissionResources(submissionResources);
+
         return submissionResponse;
     }
 
@@ -136,7 +153,32 @@ public class SubmissionServiceImpl implements SubmissionService {
 
         return submissions.stream().map(submission -> SubmissionResponse.builder()
                 .submissionId(submission.getSubmissionId())
-                .status(submission.getStatus().name())
+                .status(submission.getStatus())
+                .submittedAt(submission.getSubmittedAt())
+                .isResubmission(submission.getIsResubmission())
+                .studentName(submission.getUser().getFullName())
+                .assessmentTitle(submission.getAssessment().getTitle())
+                .submissionResources(submissionResourceRepository.findAllBySubmissionId(submission.getSubmissionId()).stream().map(submissionResource -> {
+                    submissionResource
+                            .setResourceType(!Objects.equals(submissionResource.getMimeType(), ResourceType.LINK.name()) ? ResourceType.FILE : ResourceType.LINK);
+                    return submissionResource;
+                }).toList())
+                .build()).toList();
+    }
+
+    @Override
+    public List<SubmissionResponse> getMySubmissionByAssessmentId(UUID assessmentId) {
+
+        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        List<Submission> submissions = submissionRepository.findCurrentUserByAssessmentId(userId,assessmentId);
+
+        if(submissions.isEmpty()){
+            throw new ResourceNotFoundException("You have not submitted this assessment yet");
+        }
+
+        return submissions.stream().map(submission -> SubmissionResponse.builder()
+                .submissionId(submission.getSubmissionId())
+                .status(submission.getStatus())
                 .submittedAt(submission.getSubmittedAt())
                 .isResubmission(submission.getIsResubmission())
                 .studentName(submission.getUser().getFullName())

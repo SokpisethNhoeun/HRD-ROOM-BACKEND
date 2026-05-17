@@ -6,7 +6,8 @@ import lombok.Getter;
 public enum StorageFolder {
     PROFILES("profiles"),
     ASSESSMENTS("assessments"),
-    SUBMISSIONS("submissions");
+    SUBMISSIONS("submissions"),
+    OTHERS("others");
 
     private final String path;
 

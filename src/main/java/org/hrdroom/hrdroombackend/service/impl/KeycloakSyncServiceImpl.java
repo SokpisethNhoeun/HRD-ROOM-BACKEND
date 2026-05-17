@@ -12,6 +12,7 @@ import org.hrdroom.hrdroombackend.repository.RoleRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.KeycloakSyncService;
 import org.keycloak.admin.client.Keycloak;
+import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -131,11 +132,10 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
                 .realmLevel()
                 .listAll()
                 .stream()
-                .map(r -> r.getName().toLowerCase())
-                .toList();
+                .map(RoleRepresentation::getName).toList();
 
         if (roles.contains("instructor") || roles.contains("teacher")) {
-            return "instructor";
+            return "teacher";
         }
         return "student";
     }

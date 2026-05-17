@@ -7,13 +7,11 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.config.AppConfig;
-import org.hrdroom.hrdroombackend.model.entity.SubmissionResource;
 import org.hrdroom.hrdroombackend.model.request.SubmissionRequest;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionResponse;
@@ -24,12 +22,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/" + AppConfig.API_VERSION + "/submission")
+@RequestMapping("/api/" + AppConfig.API_VERSION + "/submissions")
 @RequiredArgsConstructor
 @Tag(name = "Submission Management API")
 @SecurityRequirement(name = "bearerAuth")

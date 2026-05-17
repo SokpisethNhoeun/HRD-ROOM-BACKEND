@@ -16,6 +16,4 @@ public class SubjectResponse {
     private UUID subjectId;
     private String subjectName;
     private String description;
-    private Instant createdAt;
-    private Instant updatedAt;
 }

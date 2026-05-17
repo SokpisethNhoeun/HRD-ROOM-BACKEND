@@ -1,5 +1,6 @@
 package org.hrdroom.hrdroombackend.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -19,12 +20,13 @@ import java.util.List;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/" + AppConfig.API_VERSION + "/subjects")
-@Tag(name = "Subject Management", description = "API for managing subjects")
+@Tag(name = "Subject Management")
 @SecurityRequirement(name = "bearerAuth")
 public class SubjectController {
 
     private final SubjectService subjectService;
 
+    @Operation(summary = "Get all subjects")
     @GetMapping
     public ResponseEntity<ApiResponse<List<SubjectResponse>>> getAllSubjects(
             @RequestParam(defaultValue = "1") Integer page, @RequestParam(defaultValue = "10") Integer size,

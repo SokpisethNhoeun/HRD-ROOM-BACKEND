@@ -120,4 +120,11 @@ public class AssessmentController {
         List<SubmissionResponse> submissionResponse = submissionService.getSubmissionByAssessmentId(assessmentId);
         return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.success("Submission fetch successfully",submissionResponse));
     }
+
+    @Operation(summary = "Fetch current user's submission by assessment's id")
+    @GetMapping("/{assessmentId}/submissions/my")
+    public ResponseEntity<ApiResponse<List<SubmissionResponse>>> getMySubmissionByAssessmentId(@PathVariable UUID assessmentId){
+        List<SubmissionResponse> submissionResponse = submissionService.getMySubmissionByAssessmentId(assessmentId);
+        return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.success("Submission fetch successfully",submissionResponse));
+    }
 }
