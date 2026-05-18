@@ -29,68 +29,112 @@ import java.time.Instant;
 @Slf4j
 public class GlobalException {
 
+    @ExceptionHandler(ForbiddenAccessException.class)
+    public ResponseEntity<ApiResponse<Void>> handleForbiddenException(
+            ForbiddenAccessException e,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ApiResponse.<Void>builder()
+                        .message(e.getMessage())
+                        .payload(null)
+                        .status(HttpStatus.FORBIDDEN.value())
+                        .code(AuthErrorCode.ACCESS_DENIED.name())
+                        .isSuccess(false)
+                        .timestamp(Instant.now())
+                        .errors(null)
+                        .path(request.getRequestURI())
+                        .build());
+    }
+
+
     @ExceptionHandler(UnAuthorizedAccessException.class)
-    public ApiResponse handleUnAuthorizedAccessException(
+    public ResponseEntity<ApiResponse<Void>> handleUnAuthorizedAccessException(
             UnAuthorizedAccessException e,
             HttpServletRequest request
     ) {
-        return ApiResponse.builder()
-                .message(e.getMessage())
-                .payload(null)
-                .status(HttpStatus.UNAUTHORIZED.value())
-                .code(AuthErrorCode.UNAUTHORIZED.name())
-                .isSuccess(false)
-                .timestamp(Instant.now())
-                .errors(null)
-                .path(request.getRequestURI())
-                .build();
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ApiResponse.<Void>builder()
+                        .message(e.getMessage())
+                        .payload(null)
+                        .status(HttpStatus.UNAUTHORIZED.value())
+                        .code(AuthErrorCode.UNAUTHORIZED.name())
+                        .isSuccess(false)
+                        .timestamp(Instant.now())
+                        .errors(null)
+                        .path(request.getRequestURI())
+                        .build());
+    }
+
+    @ExceptionHandler(UnsupportedMediaUploadException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnsupportedMediaUploadException(
+            UnsupportedMediaUploadException e,
+            HttpServletRequest request
+    ) {
+
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .body(ApiResponse.<Void>builder()
+                        .message(e.getMessage())
+                        .payload(null)
+                        .status(HttpStatus.UNSUPPORTED_MEDIA_TYPE.value())
+                        .code(HttpStatus.UNSUPPORTED_MEDIA_TYPE.name())
+                        .isSuccess(false)
+                        .timestamp(Instant.now())
+                        .errors(List.of(e.getErrorDetails()))
+                        .path(request.getRequestURI())
+                        .build());
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ApiResponse handleResourceNotFoundException(
+    public ResponseEntity<ApiResponse<Void>> handleResourceNotFoundException(
             ResourceNotFoundException e,
             HttpServletRequest request
     ) {
-        return ApiResponse.error(e.getMessage(), HttpStatus.NOT_FOUND, request);
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.error(e.getMessage(), HttpStatus.NOT_FOUND, request));
     }
 
     @ExceptionHandler(BadRequestException.class)
-    public ApiResponse handleBadRequestException(
+    public ResponseEntity<ApiResponse<Void>> handleBadRequestException(
             BadRequestException e,
             HttpServletRequest request
     ) {
-        return ApiResponse.error(e.getMessage(), HttpStatus.BAD_REQUEST, request);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(e.getMessage(), HttpStatus.BAD_REQUEST, request));
     }
 
     @ExceptionHandler(ConflictException.class)
-    public ApiResponse handleConflictException(
+    public ResponseEntity<ApiResponse<Void>> handleConflictException(
             ConflictException e,
             HttpServletRequest request
     ) {
-        return ApiResponse.error(e.getMessage(), HttpStatus.CONFLICT, request);
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error(e.getMessage(), HttpStatus.CONFLICT, request));
     }
 
     @ExceptionHandler(HttpClientErrorException.class)
-    public ApiResponse handleHttpClientErrorException(
+    public ResponseEntity<ApiResponse<Void>> handleHttpClientErrorException(
             HttpClientErrorException e,
             HttpServletRequest request
     ) {
         if (e.getStatusCode() == HttpStatus.UNAUTHORIZED) {
-            return ApiResponse.builder()
-                    .message("Invalid email or password")
-                    .payload(null)
-                    .status(HttpStatus.UNAUTHORIZED.value())
-                    .code(AuthErrorCode.UNAUTHORIZED.name())
-                    .isSuccess(false)
-                    .timestamp(Instant.now())
-                    .errors(null)
-                    .path(request.getRequestURI())
-                    .build();
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.<Void>builder()
+                            .message("Invalid email or password")
+                            .payload(null)
+                            .status(HttpStatus.UNAUTHORIZED.value())
+                            .code(AuthErrorCode.UNAUTHORIZED.name())
+                            .isSuccess(false)
+                            .timestamp(Instant.now())
+                            .errors(null)
+                            .path(request.getRequestURI())
+                            .build());
         }
 
         log.error("HttpClientErrorException: {}", e.getMessage());
 
-        return ApiResponse.error("Something went wrong", HttpStatus.BAD_REQUEST, request);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("Something went wrong", HttpStatus.BAD_REQUEST, request));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -144,19 +188,20 @@ public class GlobalException {
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
-    public ApiResponse<ErrorDetails> handleMissingServletRequestParameterException(
+    public ResponseEntity<ApiResponse<ErrorDetails>> handleMissingServletRequestParameterException(
             MissingServletRequestParameterException e,
             HttpServletRequest request
     ) {
-        return ApiResponse.error(
-                e.getParameterName() + " is required",
-                HttpStatus.BAD_REQUEST,
-                request
-        );
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(
+                        e.getParameterName() + " is required",
+                        HttpStatus.BAD_REQUEST,
+                        request
+                ));
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ApiResponse<ErrorDetails> handleMethodArgumentTypeMismatchException(
+    public ResponseEntity<ApiResponse<ErrorDetails>> handleMethodArgumentTypeMismatchException(
             MethodArgumentTypeMismatchException e,
             HttpServletRequest request
     ) {
@@ -166,11 +211,12 @@ public class GlobalException {
             message = "action must be REGISTRATION or FORGOT_PASSWORD";
         }
 
-        return ApiResponse.error(
-                message,
-                HttpStatus.BAD_REQUEST,
-                request
-        );
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(
+                        message,
+                        HttpStatus.BAD_REQUEST,
+                        request
+                ));
     }
 
     @ExceptionHandler(ConstraintViolationException.class)

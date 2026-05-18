@@ -1,4 +1,4 @@
-package org.hrdroom.hrdroombackend.model.enumeration.response;
+package org.hrdroom.hrdroombackend.model.enumeration;
 
 public enum UserActivityLogActionType {
     SUBMIT_TASK, START_TASK_SESSION,

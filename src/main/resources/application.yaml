@@ -5,8 +5,8 @@ server:
 spring:
   config:
     import: optional:file:.env[.properties]
-#  jackson:
-#    property-naming-strategy: LOWER_CAMEL_CASE
+  jackson:
+    property-naming-strategy: LOWER_CAMEL_CASE
   application:
     name: HRDRoomBackend
 
@@ -44,10 +44,6 @@ spring:
 
           ssl:
             enable: false
-
-mybatis:
-  configuration:
-    map-underscore-to-camel-case: true
 
 keycloak:
   url: ${KEYCLOAK_AUTH_SERVER_URL}

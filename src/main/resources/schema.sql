@@ -501,3 +501,6 @@ SELECT
 FROM chat_mentions cmt
          JOIN users mentioned
               ON mentioned.user_id = cmt.user_id;
+ALTER TABLE submission_resources ADD file_size_bytes DECIMAL;
+ALTER TABLE assessment_resources DROP file_size_bytes;
+ALTER TABLE assessment_resources ADD file_size_bytes DECIMAL;
