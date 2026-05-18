@@ -14,8 +14,8 @@ public interface AssessmentRepository {
     @Select("""
     INSERT INTO assessments (title, grading_rubric, description, max_score, assessment_type, status, start_at, due_at, 
                            required_daily_minutes, allow_late_submissions, created_time_zone, user_id, subject_id)
-    VALUES (#{title}, #{gradingRubric}, #{description}, #{maxScore}, #{assessmentType}::assessment_type_enum, 
-            #{status}::assessment_status_enum, #{startAt}, #{dueAt}, #{requiredDailyMinutes}, #{allowLateSubmissions}, 
+    VALUES (#{title}, #{gradingRubric}, #{description}, #{maxScore}, 
+            #{status}::assessment_status_enum,#{assessmentType}::assessment_type_enum, #{startAt}, #{dueAt}, #{requiredDailyMinutes}, #{allowLateSubmissions}, 
             #{createdTimeZone}, #{userId}, #{subjectId})
     RETURNING *;
     """)

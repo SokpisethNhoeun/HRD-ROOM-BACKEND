@@ -459,7 +459,7 @@ CREATE TABLE subject_details (
 ALTER TABLE users ADD academic_year_id UUID;
 
 insert into roles values
-                      (default, 'teacher', 'teacher role'),
+                      (default, 'instructor', 'teacher role'),
                       (default, 'student', 'student role');
 
 
@@ -470,6 +470,37 @@ insert into subjects (subject_name, description) values
                                                      ('Spring Boot', 'Spring Boot Framework');
 
 
+CREATE OR REPLACE VIEW chat_message_view AS
+SELECT
+    cm.chat_message_id,
+    cm.content,
+
+    sender.username AS sender_username,
+    sender.first_name AS sender_first_name,
+    sender.last_name AS sender_last_name,
+    sender.profile_image AS sender_profile_image,
+
+    cm.meeting_room_id,
+    cm.created_at
+
+FROM chat_messages cm
+         JOIN users sender
+              ON sender.user_id = cm.user_id;
+
+
+CREATE OR REPLACE VIEW chat_mention_user_view AS
+SELECT
+    cmt.chat_message_id,
+
+    mentioned.user_id,
+    mentioned.username,
+    mentioned.first_name,
+    mentioned.last_name,
+    mentioned.profile_image AS profile_image_url
+
+FROM chat_mentions cmt
+         JOIN users mentioned
+              ON mentioned.user_id = cmt.user_id;
 ALTER TABLE submission_resources ADD file_size_bytes DECIMAL;
 ALTER TABLE assessment_resources DROP file_size_bytes;
 ALTER TABLE assessment_resources ADD file_size_bytes DECIMAL;

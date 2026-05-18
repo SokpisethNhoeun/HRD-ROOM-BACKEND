@@ -23,5 +23,6 @@ public class AssessmentRequest {
     private Instant dueAt;
     private Integer requiredDailyMinutes;
     private Boolean allowLateSubmissions;
+    private String createdTimeZone;
     private UUID subjectId;
 }

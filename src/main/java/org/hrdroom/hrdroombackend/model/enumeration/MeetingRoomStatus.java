@@ -1,3 +1,6 @@
 package org.hrdroom.hrdroombackend.model.enumeration;
 
-public enum MeetingRoomStatus { OPENED, CLOSED }
+public enum MeetingRoomStatus {
+    OPEN,
+    CLOSED
+}
