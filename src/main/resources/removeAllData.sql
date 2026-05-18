@@ -20,3 +20,5 @@ TRUNCATE TABLE
     user_activity_logs,
     subject_details
     CASCADE;
+
+SELECT * from subjects

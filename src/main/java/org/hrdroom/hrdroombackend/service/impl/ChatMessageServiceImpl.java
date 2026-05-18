@@ -5,8 +5,10 @@ import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.model.entity.ChatMessage;
 import org.hrdroom.hrdroombackend.model.request.ChatMessageRequest;
+import org.hrdroom.hrdroombackend.model.response.ChatMessageResponse;
 import org.hrdroom.hrdroombackend.repository.ChatMessageRepository;
 import org.hrdroom.hrdroombackend.service.ChatMessageService;
+import org.hrdroom.hrdroombackend.service.UserProfileService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.stereotype.Service;
 
@@ -18,18 +20,30 @@ import java.util.UUID;
 public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatMessageRepository chatMessageRepository;
     private final UserAuthenticated userAuthenticated;
+    private final UserProfileService userProfileService;
 
     @Override
-    public List<ChatMessage> getAllChatMessages(UUID roomId, int page, int size) {
+    public List<ChatMessageResponse> getAllChatMessages(UUID roomId, int page, int size) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         int offset = (page - 1) * size;
         return chatMessageRepository.getAllChatMessages(roomId, offset, size, userId);
     }
 
     @Override
-    public ChatMessage createMessage(UUID roomId, ChatMessageRequest request) {
+    public ChatMessageResponse createMessage(UUID roomId, ChatMessageRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
-        return chatMessageRepository.createMessage(roomId, request, userId);
+        ChatMessageResponse chatMessage= chatMessageRepository.createMessage(roomId, request, userId);
+         if(request.getMentionUserIds()!=null && !request.getMentionUserIds().isEmpty()){
+
+             for (UUID mentionUserId:
+                  request.getMentionUserIds()) {
+
+                 chatMessageRepository.createMention(chatMessage.getChatMessageId(),mentionUserId);
+
+             }
+
+         }
+        return chatMessage;
     }
 
     @Override

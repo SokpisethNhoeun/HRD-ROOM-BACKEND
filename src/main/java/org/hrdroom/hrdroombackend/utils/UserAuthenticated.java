@@ -10,6 +10,7 @@ import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.repository.RoleRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.keycloak.admin.client.Keycloak;
+import org.hrdroom.hrdroombackend.exception.UnAuthorizedAccessException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -29,12 +30,15 @@ public class UserAuthenticated {
     private final AcademicYearMapper academicYearMapper;
 
     public UserResponse getCurrentUser(){
-
-        UUID userId = userResponseJwtConverter.extractUserId(getUserToken());
+        String token = getUserToken();
+        if (token == null) {
+            throw new UnAuthorizedAccessException("User is not authenticated");
+        }
+        UUID userId = userResponseJwtConverter.extractUserId(token);
         UserResponse user = userMapper.toUserResponse(userRepository.findUserById(userId));
 
         if(user.getActiveAcademicYearId() == null){
-            user.setActiveAcademicYearId(academicYearMapper.ToActiveAcademicYearResponse(userResponseJwtConverter.extractAcademicYear(getUserToken())));
+            user.setActiveAcademicYearId(academicYearMapper.ToActiveAcademicYearResponse(userResponseJwtConverter.extractAcademicYear(token)));
         }
 
         if(user.getRole() != null) {
@@ -52,7 +56,9 @@ public class UserAuthenticated {
 
     public String getUserToken(){
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        Jwt jwt = (Jwt) authentication.getPrincipal();
-        return jwt.getTokenValue();
+        if (authentication != null && authentication.getPrincipal() instanceof Jwt jwt) {
+            return jwt.getTokenValue();
+        }
+        return null;
     }
 }

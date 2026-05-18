@@ -1,7 +1,7 @@
--- =========================
--- Mock data for assessment, room, participants, and chat messages
--- Based on your current table structure
--- =========================
+-- =========================================================
+-- MOCK DATA FOR CHAT MESSAGE + OPTIONAL MENTION TESTING
+-- Using your latest existing user IDs and Java subject ID
+-- =========================================================
 
 -- 1. Create mock assessment
 INSERT INTO assessments (
@@ -21,43 +21,147 @@ INSERT INTO assessments (
     subject_id
 )
 VALUES (
-           '20000000-0000-0000-0000-000000000001',
-           'Database Chat Discussion Assessment',
-           'Check SQL schema, foreign keys, and chat feature',
-           'Mock assessment for testing meeting room and chat messages.',
+           'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+           'Mock Chat Assessment',
+           'Basic rubric',
+           'Assessment for testing chat room',
            100,
            'ASSIGNMENT',
            'IN_PROGRESS',
-           current_timestamp,
-           current_timestamp + interval '7 days',
-           30,
-           true,
+           NOW(),
+           NOW() + INTERVAL '7 days',
+           60,
+           TRUE,
            'Asia/Phnom_Penh',
-           '228b2936-9db1-430b-9809-4a69c6b25e29',
-           '46eeaa74-d49d-4ab5-b248-88a77086a142'
+           '9cae1e6b-44b9-43bc-8048-73a674a10fde',
+           'a8b35aea-6041-4230-ae7e-ad9020034356'
        )
 ON CONFLICT (assessment_id) DO NOTHING;
 
 
--- 2. Create meeting room
+-- 2. Create mock meeting room
 INSERT INTO meeting_rooms (
     meeting_room_id,
     title,
     status,
-    closed_at,
     assessment_id
 )
 VALUES (
-           '30000000-0000-0000-0000-000000000001',
-           'Database Assessment Discussion Room',
+           '11111111-1111-1111-1111-111111111111',
+           'Mock Chat Room',
            'OPENED',
-           NULL,
-           '20000000-0000-0000-0000-000000000001'
+           'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
        )
 ON CONFLICT (meeting_room_id) DO NOTHING;
 
 
--- 3. Add meeting participants
+-- 3. Create chat messages
+INSERT INTO chat_messages (
+    chat_message_id,
+    content,
+    meeting_room_id,
+    user_id,
+    created_at
+)
+VALUES
+    (
+        '22222222-2222-2222-2222-222222222221',
+        'Hello everyone',
+        '11111111-1111-1111-1111-111111111111',
+        '9cae1e6b-44b9-43bc-8048-73a674a10fde',
+        NOW() - INTERVAL '10 minutes'
+    ),
+    (
+        '22222222-2222-2222-2222-222222222222',
+        'Hello @sokpiseth please check this',
+        '11111111-1111-1111-1111-111111111111',
+        'd47cbd19-650b-4b0a-a901-3f1ba0d738b8',
+        NOW() - INTERVAL '8 minutes'
+    ),
+    (
+        '22222222-2222-2222-2222-222222222223',
+        'Hi @yannvanneth576466 and @stringstring5494, please join the discussion',
+        '11111111-1111-1111-1111-111111111111',
+        'f2fe1c8a-28ce-40ff-b8bd-7eea921628fb',
+        NOW() - INTERVAL '5 minutes'
+    ),
+    (
+        '22222222-2222-2222-2222-222222222224',
+        'No mention in this message',
+        '11111111-1111-1111-1111-111111111111',
+        '6b8c6206-a530-44b8-87bf-8f5e7b2cd366',
+        NOW() - INTERVAL '2 minutes'
+    )
+ON CONFLICT (chat_message_id) DO NOTHING;
+
+
+-- 4. Create chat mentions
+INSERT INTO chat_mentions (
+    chat_mention_id,
+    chat_message_id,
+    user_id,
+    mention_at
+)
+VALUES
+    (
+        '33333333-3333-3333-3333-333333333331',
+        '22222222-2222-2222-2222-222222222222',
+        'f2fe1c8a-28ce-40ff-b8bd-7eea921628fb',
+        NOW() - INTERVAL '8 minutes'
+    ),
+    (
+        '33333333-3333-3333-3333-333333333332',
+        '22222222-2222-2222-2222-222222222223',
+        '6b8c6206-a530-44b8-87bf-8f5e7b2cd366',
+        NOW() - INTERVAL '5 minutes'
+    ),
+    (
+        '33333333-3333-3333-3333-333333333333',
+        '22222222-2222-2222-2222-222222222223',
+        'a0352dc1-8e61-410c-a4ec-cbdd531ffc51',
+        NOW() - INTERVAL '5 minutes'
+    )
+ON CONFLICT (chat_mention_id) DO NOTHING;
+
+
+-- 5. Create chat message view
+CREATE OR REPLACE VIEW chat_message_view AS
+SELECT
+    cm.chat_message_id,
+    cm.content,
+    sender.username AS sender_username,
+    sender.first_name AS sender_first_name,
+    sender.last_name AS sender_last_name,
+    sender.profile_image AS sender_profile_image,
+    cm.meeting_room_id,
+    cm.created_at
+FROM chat_messages cm
+         JOIN users sender
+              ON sender.user_id = cm.user_id;
+
+
+-- 6. Create mention user view
+CREATE OR REPLACE VIEW chat_mention_user_view AS
+SELECT
+    cmt.chat_message_id,
+    mentioned.user_id,
+    mentioned.username,
+    mentioned.first_name,
+    mentioned.last_name,
+    mentioned.profile_image AS profile_image_url
+FROM chat_mentions cmt
+         JOIN users mentioned
+              ON mentioned.user_id = cmt.user_id;
+
+
+
+
+-- =========================================================
+-- MOCK DATA: CHAT PARTICIPANTS
+-- Table: meeting_participant_sessions
+-- Room ID: 11111111-1111-1111-1111-111111111111
+-- =========================================================
+
 INSERT INTO meeting_participant_sessions (
     meeting_participant_session_id,
     joined_at,
@@ -67,134 +171,70 @@ INSERT INTO meeting_participant_sessions (
 )
 VALUES
     (
-        gen_random_uuid(),
-        current_timestamp,
+        '44444444-4444-4444-4444-444444444441',
+        NOW() - INTERVAL '30 minutes',
         NULL,
-        '30000000-0000-0000-0000-000000000001',
-        '228b2936-9db1-430b-9809-4a69c6b25e29'
+        '11111111-1111-1111-1111-111111111111',
+        '9cae1e6b-44b9-43bc-8048-73a674a10fde'
     ),
     (
-        gen_random_uuid(),
-        current_timestamp + interval '1 minute',
+        '44444444-4444-4444-4444-444444444442',
+        NOW() - INTERVAL '28 minutes',
         NULL,
-        '30000000-0000-0000-0000-000000000001',
-        'd480192b-3902-4fc5-90f0-0885fbdea434'
+        '11111111-1111-1111-1111-111111111111',
+        '1c4b0fec-149f-44c9-a4cc-a2c7d4f384d8'
     ),
     (
-        gen_random_uuid(),
-        current_timestamp + interval '2 minutes',
+        '44444444-4444-4444-4444-444444444443',
+        NOW() - INTERVAL '25 minutes',
         NULL,
-        '30000000-0000-0000-0000-000000000001',
-        '850c19ec-b993-4b3d-98c9-4b9f1ed92435'
+        '11111111-1111-1111-1111-111111111111',
+        'd47cbd19-650b-4b0a-a901-3f1ba0d738b8'
     ),
     (
-        gen_random_uuid(),
-        current_timestamp + interval '3 minutes',
+        '44444444-4444-4444-4444-444444444444',
+        NOW() - INTERVAL '20 minutes',
         NULL,
-        '30000000-0000-0000-0000-000000000001',
-        '00c5e72e-4c84-4ea3-af3b-a2bb11813d54'
+        '11111111-1111-1111-1111-111111111111',
+        'f2fe1c8a-28ce-40ff-b8bd-7eea921628fb'
     ),
     (
-        gen_random_uuid(),
-        current_timestamp + interval '4 minutes',
+        '44444444-4444-4444-4444-444444444445',
+        NOW() - INTERVAL '18 minutes',
         NULL,
-        '30000000-0000-0000-0000-000000000001',
-        '5a8e751f-56c6-4666-a300-6c23faaa2ce1'
+        '11111111-1111-1111-1111-111111111111',
+        'a0352dc1-8e61-410c-a4ec-cbdd531ffc51'
     ),
     (
-        gen_random_uuid(),
-        current_timestamp + interval '5 minutes',
+        '44444444-4444-4444-4444-444444444446',
+        NOW() - INTERVAL '15 minutes',
         NULL,
-        '30000000-0000-0000-0000-000000000001',
-        'a6621157-6123-4de7-aea5-f8d6b8ff50b9'
-    );
+        '11111111-1111-1111-1111-111111111111',
+        '68b454f4-851e-45e3-9d8e-0ab676b0083d'
+    ),
+    (
+        '44444444-4444-4444-4444-444444444447',
+        NOW() - INTERVAL '12 minutes',
+        NULL,
+        '11111111-1111-1111-1111-111111111111',
+        '6b8c6206-a530-44b8-87bf-8f5e7b2cd366'
+    ),
+    (
+        '44444444-4444-4444-4444-444444444448',
+        NOW() - INTERVAL '10 minutes',
+        NULL,
+        '11111111-1111-1111-1111-111111111111',
+        '1006132c-0a65-4d7f-9c13-5db42d132552'
+    )
+ON CONFLICT (meeting_participant_session_id) DO NOTHING;
+-- 7. Test chat messages
+SELECT *
+FROM chat_message_view
+WHERE meeting_room_id = '11111111-1111-1111-1111-111111111111'
+ORDER BY created_at DESC;
 
 
--- 4. Insert chat messages
-INSERT INTO chat_messages (
-    chat_message_id,
-    content,
-    created_at,
-    meeting_room_id,
-    user_id
-)
-VALUES
-    (
-        gen_random_uuid(),
-        'Hello everyone, welcome to the Database assessment discussion room.',
-        current_timestamp,
-        '30000000-0000-0000-0000-000000000001',
-        '228b2936-9db1-430b-9809-4a69c6b25e29'
-    ),
-    (
-        gen_random_uuid(),
-        'Hi, I have started working on the database assessment.',
-        current_timestamp + interval '1 minute',
-        '30000000-0000-0000-0000-000000000001',
-        'd480192b-3902-4fc5-90f0-0885fbdea434'
-    ),
-    (
-        gen_random_uuid(),
-        'Do we need to include foreign keys in the SQL script?',
-        current_timestamp + interval '2 minutes',
-        '30000000-0000-0000-0000-000000000001',
-        '850c19ec-b993-4b3d-98c9-4b9f1ed92435'
-    ),
-    (
-        gen_random_uuid(),
-        'Yes, foreign keys are required for all related tables.',
-        current_timestamp + interval '3 minutes',
-        '30000000-0000-0000-0000-000000000001',
-        '228b2936-9db1-430b-9809-4a69c6b25e29'
-    ),
-    (
-        gen_random_uuid(),
-        'I created users, roles, subjects, and assessments already.',
-        current_timestamp + interval '4 minutes',
-        '30000000-0000-0000-0000-000000000001',
-        '00c5e72e-4c84-4ea3-af3b-a2bb11813d54'
-    ),
-    (
-        gen_random_uuid(),
-        'Now I am testing the chat_messages API.',
-        current_timestamp + interval '5 minutes',
-        '30000000-0000-0000-0000-000000000001',
-        '5a8e751f-56c6-4666-a300-6c23faaa2ce1'
-    ),
-    (
-        gen_random_uuid(),
-        'Make sure meeting_room_id exists before inserting chat messages.',
-        current_timestamp + interval '6 minutes',
-        '30000000-0000-0000-0000-000000000001',
-        '228b2936-9db1-430b-9809-4a69c6b25e29'
-    ),
-    (
-        gen_random_uuid(),
-        'Okay, that fixed my foreign key error.',
-        current_timestamp + interval '7 minutes',
-        '30000000-0000-0000-0000-000000000001',
-        'a6621157-6123-4de7-aea5-f8d6b8ff50b9'
-    ),
-    (
-        gen_random_uuid(),
-        'Can we test pagination with this room ID?',
-        current_timestamp + interval '8 minutes',
-        '30000000-0000-0000-0000-000000000001',
-        'd480192b-3902-4fc5-90f0-0885fbdea434'
-    ),
-    (
-        gen_random_uuid(),
-        'Yes, use OFFSET and LIMIT when selecting chat messages.',
-        current_timestamp + interval '9 minutes',
-        '30000000-0000-0000-0000-000000000001',
-        '228b2936-9db1-430b-9809-4a69c6b25e29'
-    );
-SELECT
-    cm.chat_message_id,
-    cm.content,
-    cm.created_at,
-    cm.meeting_room_id,
-    cm.user_id
-FROM chat_messages cm
-WHERE cm.meeting_room_id = '30000000-0000-0000-0000-000000000001'
-ORDER BY cm.created_at ASC;
+-- 8. Test mention users
+SELECT *
+FROM chat_mention_user_view
+WHERE chat_message_id = '22222222-2222-2222-2222-222222222223';

@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -15,7 +16,10 @@ import java.util.UUID;
 public class ChatMessageResponse {
     private UUID chatMessageId;
     private String content;
-    private Instant createdAt;
-    private String senderName;
+    private String senderUsername;
+    private String senderFirstName;
+    private String senderLastName;
     private String senderProfileImage;
+    private List<MentionUserResponse>  mentionUsers;
+    private Instant createdAt;
 }

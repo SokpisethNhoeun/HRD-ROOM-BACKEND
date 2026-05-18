@@ -1,12 +1,15 @@
 package org.hrdroom.hrdroombackend.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.model.entity.ChatMessage;
 import org.hrdroom.hrdroombackend.model.request.ChatMessageRequest;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
+import org.hrdroom.hrdroombackend.model.response.ChatMessageResponse;
 import org.hrdroom.hrdroombackend.service.ChatMessageService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.http.HttpStatus;
@@ -17,26 +20,27 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
-
+@SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/v1/chat")
 @RequiredArgsConstructor
 @Validated
+@Tag(name = "Chat message", description = "Endpoints for chat message")
 public class ChatController {
     private final ChatMessageService chatMessageService;
     private final SimpMessagingTemplate messagingTemplate;
 
-    @Operation(summary = "fetch messages from room")
+    @Operation(summary = "get all messages from room")
     @GetMapping("/rooms/{roomId}/messages")
-    public ResponseEntity<ApiResponse<List<ChatMessage>>> getAllChatMessages(@PathVariable UUID roomId,@Positive @RequestParam(defaultValue = "1") int page, @Positive @RequestParam(defaultValue = "20") int size) {
-        List<ChatMessage> chatMessages = chatMessageService.getAllChatMessages(roomId,page,size);
+    public ResponseEntity<ApiResponse<List<ChatMessageResponse>>> getAllChatMessages(@PathVariable UUID roomId,@Positive @RequestParam(defaultValue = "1") int page, @Positive @RequestParam(defaultValue = "20") int size) {
+        List<ChatMessageResponse> chatMessages = chatMessageService.getAllChatMessages(roomId,page,size);
         return ResponseEntity.ok(ApiResponse.success("Chat messages received ", chatMessages,HttpStatus.OK));
     }
 
     @Operation(summary = "create message in room")
     @PostMapping("/rooms/{roomId}/messages")
-    public ResponseEntity<ApiResponse<ChatMessage>> createMessage(@PathVariable UUID roomId, @Valid @RequestBody ChatMessageRequest request) {
-        ChatMessage createMessage = chatMessageService.createMessage(roomId, request);
+    public ResponseEntity<ApiResponse<ChatMessageResponse>> createMessage(@PathVariable UUID roomId, @Valid @RequestBody ChatMessageRequest request) {
+        ChatMessageResponse createMessage = chatMessageService.createMessage(roomId, request);
 
         // Broadcast to WebSocket subscribers
         messagingTemplate.convertAndSend("/topic/rooms/" + roomId + "/messages", createMessage);
