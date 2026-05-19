@@ -463,12 +463,13 @@ insert into subjects (subject_name, description) values
                                                      ('Spring Boot', 'Spring Boot Framework');
 
 
+
 CREATE OR REPLACE VIEW chat_message_view AS
 SELECT
     cm.chat_message_id,
     cm.content,
-
-    sender.username AS sender_username,
+    sender.user_id as sender_user_id,
+    sender.username as sender_username,
     sender.first_name AS sender_first_name,
     sender.last_name AS sender_last_name,
     sender.profile_image AS sender_profile_image,
@@ -478,7 +479,7 @@ SELECT
 
 FROM chat_messages cm
          JOIN users sender
-              ON sender.user_id = cm.user_id;
+              ON sender.user_id = cm.user_id ;
 
 
 CREATE OR REPLACE VIEW chat_mention_user_view AS
@@ -497,3 +498,4 @@ FROM chat_mentions cmt
 ALTER TABLE submission_resources ADD file_size_bytes DECIMAL;
 ALTER TABLE assessment_resources DROP file_size_bytes;
 ALTER TABLE assessment_resources ADD file_size_bytes DECIMAL;
+

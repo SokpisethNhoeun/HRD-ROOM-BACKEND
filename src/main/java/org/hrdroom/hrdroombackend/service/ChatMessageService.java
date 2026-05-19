@@ -2,7 +2,6 @@ package org.hrdroom.hrdroombackend.service;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
-import org.hrdroom.hrdroombackend.model.entity.ChatMessage;
 import org.hrdroom.hrdroombackend.model.request.ChatMessageRequest;
 import org.hrdroom.hrdroombackend.model.response.ChatMessageResponse;
 
@@ -14,7 +13,7 @@ public interface ChatMessageService {
 
     ChatMessageResponse createMessage(UUID roomId, @Valid ChatMessageRequest request);
 
-    ChatMessage getMessageById(UUID messageId);
+    ChatMessageResponse getMessageById(UUID roomId,UUID messageId);
 
-    UUID deleteMessage(UUID messageId);
+    void deleteMessage(UUID roomId , UUID messageId);
 }

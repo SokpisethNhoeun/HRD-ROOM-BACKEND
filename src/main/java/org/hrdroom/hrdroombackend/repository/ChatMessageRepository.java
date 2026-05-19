@@ -20,25 +20,24 @@ public interface ChatMessageRepository {
     @Select("""
     SELECT * from chat_message_view 
     WHERE meeting_room_id = #{roomId}
-    ORDER BY created_at ASC
+    ORDER BY created_at Desc
     OFFSET #{offset} limit #{size}
 """)
-    List<ChatMessageResponse> getAllChatMessages(UUID roomId, int offset, int size,UUID userId);
+    List<ChatMessageResponse> getAllChatMessages(UUID roomId, int offset, int size);
 
     @ResultMap("ChatMessageMapper")
     @Select("""
-    INSERT INTO chat_messages VALUES (gen_random_uuid(),#{req.content},CURRENT_TIMESTAMP,#{roomId},#{userId}) RETURNING *;
+    INSERT INTO chat_messages (chat_message_id, content, created_at, meeting_room_id, user_id) 
+    VALUES (gen_random_uuid(),#{req.content},CURRENT_TIMESTAMP,#{roomId},#{userId}) 
+    RETURNING *;
 """)
-    ChatMessageResponse createMessage(UUID roomId, @Param("req") ChatMessageRequest request, UUID userId);
+    ChatMessageResponse createMessage(@Param("roomId") UUID roomId, @Param("req") ChatMessageRequest request, @Param("userId") UUID userId);
 
     @ResultMap("ChatMessageMapper")
     @Select("""
-    SELECT cm.*
-    FROM chat_messages cm
-    JOIN meeting_participant_sessions mps ON mps.meeting_room_id = cm.meeting_room_id
-    WHERE cm.chat_message_id = #{messageId} AND mps.user_id = #{userId}
+    SELECT * from chat_message_view WHERE chat_message_id = #{messageId} and meeting_room_id=#{roomId}
 """)
-    ChatMessage getMessageById(@Param("messageId") UUID messageId, @Param("userId") UUID userId);
+    ChatMessageResponse getMessageById(@Param("roomId") UUID roomId,@Param("messageId") UUID messageId);
 
     @Delete("""
     DELETE FROM chat_messages 
@@ -47,8 +46,13 @@ public interface ChatMessageRepository {
     int deleteMessage(@Param("messageId") UUID messageId, @Param("userId") UUID userId);
 
 
-    @Select("""
-    INSERT INTO chat_mentions VALUES (DEFAULT,CURRENT_TIMESTAMP,#{chatMessageId},#{mentionUserId})
+    @Insert("""
+    <script>
+    INSERT INTO chat_mentions (chat_message_id, user_id) VALUES
+    <foreach collection='mentionUserIds' item='mentionUserId' separator=','>
+    (#{chatMessageId}, #{mentionUserId})
+    </foreach>
+    </script>
 """)
-    void createMention(UUID chatMessageId, UUID mentionUserId);
+    void createMentionsBatch(@Param("chatMessageId") UUID chatMessageId, @Param("mentionUserIds") List<UUID> mentionUserIds);
 }

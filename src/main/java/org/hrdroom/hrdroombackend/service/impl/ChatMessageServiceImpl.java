@@ -1,14 +1,14 @@
 package org.hrdroom.hrdroombackend.service.impl;
 
+import jakarta.ws.rs.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
-import org.hrdroom.hrdroombackend.model.entity.ChatMessage;
 import org.hrdroom.hrdroombackend.model.request.ChatMessageRequest;
 import org.hrdroom.hrdroombackend.model.response.ChatMessageResponse;
 import org.hrdroom.hrdroombackend.repository.ChatMessageRepository;
 import org.hrdroom.hrdroombackend.service.ChatMessageService;
-import org.hrdroom.hrdroombackend.service.UserProfileService;
+import org.hrdroom.hrdroombackend.service.MeetingRoomService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.stereotype.Service;
 
@@ -20,63 +20,67 @@ import java.util.UUID;
 public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatMessageRepository chatMessageRepository;
     private final UserAuthenticated userAuthenticated;
-    private final UserProfileService userProfileService;
-
+    private final MeetingRoomService meetingRoomService;
     @Override
     public List<ChatMessageResponse> getAllChatMessages(UUID roomId, int page, int size) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        if (!meetingRoomService.isActiveParticipant(roomId, userId)){
+            throw new NotFoundException("you don't have permission to meeting room");
+        }
         int offset = (page - 1) * size;
-        return chatMessageRepository.getAllChatMessages(roomId, offset, size, userId);
+        return chatMessageRepository.getAllChatMessages(roomId, offset, size);
     }
 
     @Override
     public ChatMessageResponse createMessage(UUID roomId, ChatMessageRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        if (!meetingRoomService.isActiveParticipant(roomId, userId)){
+            throw new NotFoundException("you don't have permission to meeting room");
+        }
         ChatMessageResponse chatMessage= chatMessageRepository.createMessage(roomId, request, userId);
          if(request.getMentionUserIds()!=null && !request.getMentionUserIds().isEmpty()){
 
              for (UUID mentionUserId:
                   request.getMentionUserIds()) {
-
                  chatMessageRepository.createMention(chatMessage.getChatMessageId(),mentionUserId);
-
              }
 
          }
-        return chatMessage;
+
+        return chatMessageRepository.getMessageById(roomId,chatMessage.getChatMessageId());
     }
 
     @Override
-    public ChatMessage getMessageById(UUID messageId) {
+    public ChatMessageResponse getMessageById(UUID roomId,UUID messageId) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
-        ChatMessage message = chatMessageRepository.getMessageById(messageId, userId);
+        if (!meetingRoomService.isActiveParticipant(roomId, userId)){
+            throw new NotFoundException("you don't have permission to meeting room");
+        }
+        ChatMessageResponse message = chatMessageRepository.getMessageById(roomId,messageId);
         if (message == null) {
-            throw new ResourceNotFoundException("Chat message not found or you are not a participant in this room");
+            throw new ResourceNotFoundException("Chat message not found in this room");
         }
         return message;
     }
 
     @Override
-    public UUID deleteMessage(UUID messageId) {
+    public void deleteMessage(UUID roomId , UUID messageId) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         
         // First check if the message exists and user is a participant
-        ChatMessage message = chatMessageRepository.getMessageById(messageId, userId);
+        ChatMessageResponse message = chatMessageRepository.getMessageById(roomId, messageId);
         if (message == null) {
             throw new ResourceNotFoundException("Chat message not found or you are not a participant in this room");
         }
 
         // Check ownership
-        if (!message.getUserId().equals(userId)) {
+        if (!message.getSenderUserId().equals(userId)) {
             throw new ForbiddenAccessException("You can only delete your own messages");
         }
-
-        UUID roomId = message.getMeetingRoomId();
 
         int deletedRows = chatMessageRepository.deleteMessage(messageId, userId);
         if (deletedRows == 0) {
             throw new ForbiddenAccessException("Failed to delete message. You may not be the owner.");
         }
-        return roomId;
     }
 }

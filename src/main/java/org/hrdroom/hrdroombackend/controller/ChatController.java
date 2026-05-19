@@ -49,9 +49,9 @@ public class ChatController {
     }
 
     @Operation(summary = "delete a chat message")
-    @DeleteMapping("/messages/{messageId}")
-    public ResponseEntity<ApiResponse<Void>> deleteMessage(@PathVariable UUID messageId) {
-        UUID roomId = chatMessageService.deleteMessage(messageId);
+    @DeleteMapping("/rooms/{roomId}")
+    public ResponseEntity<ApiResponse<Void>> deleteMessage(@PathVariable UUID roomId ,@RequestParam UUID messageId) {
+         chatMessageService.deleteMessage(roomId,messageId);
 
         // Broadcast deletion event (send the messageId that was deleted)
         messagingTemplate.convertAndSend("/topic/rooms/" + roomId + "/messages/delete", messageId);

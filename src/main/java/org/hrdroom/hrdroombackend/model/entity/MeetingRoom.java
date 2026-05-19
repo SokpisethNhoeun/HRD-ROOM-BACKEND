@@ -13,9 +13,8 @@ import java.util.UUID;
 @AllArgsConstructor
 public class MeetingRoom {
     private UUID meetingRoomId;
-    private String title;
     private MeetingRoomStatus status;
-    private Instant closesAt;
+    private Instant closedAt;
     private Instant createdAt;
-    private Assessment assessment;
+    private UUID assessmentId;
 }
