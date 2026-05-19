@@ -31,14 +31,14 @@ public class ChatController {
     private final SimpMessagingTemplate messagingTemplate;
 
     @Operation(summary = "get all messages from meeting rooms")
-    @GetMapping("/meeting-room/{meetingRoomId}/messages")
+    @GetMapping("/{meetingRoomId}/messages")
     public ResponseEntity<ApiResponse<List<ChatMessageResponse>>> getAllChatMessages(@PathVariable UUID meetingRoomId,@Positive @RequestParam(defaultValue = "1") int page, @Positive @RequestParam(defaultValue = "20") int size) {
         List<ChatMessageResponse> chatMessages = chatMessageService.getAllChatMessages(meetingRoomId,page,size);
         return ResponseEntity.ok(ApiResponse.success("Chat messages received ", chatMessages,HttpStatus.OK));
     }
 
     @Operation(summary = "create message in meeting room")
-    @PostMapping("/meeting-room/{meetingRoomId}/messages")
+    @PostMapping("/{meetingRoomId}/messages")
     public ResponseEntity<ApiResponse<ChatMessageResponse>> createMessage(@PathVariable UUID meetingRoomId, @Valid @RequestBody ChatMessageRequest request) {
         ChatMessageResponse createMessage = chatMessageService.createMessage(meetingRoomId, request);
 
@@ -49,7 +49,7 @@ public class ChatController {
     }
 
     @Operation(summary = "delete a chat message")
-    @DeleteMapping("/meeting-room/{meetingRoomId}")
+    @DeleteMapping("/{meetingRoomId}")
     public ResponseEntity<ApiResponse<Void>> deleteMessage(@PathVariable UUID meetingRoomId ,@RequestParam UUID messageId) {
          chatMessageService.deleteMessage(meetingRoomId,messageId);
 
