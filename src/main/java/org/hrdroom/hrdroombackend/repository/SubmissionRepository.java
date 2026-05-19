@@ -15,7 +15,7 @@ public interface SubmissionRepository {
         RETURNING *;
     """)
     @Results(id = "submissionMapper", value = {
-            @Result(property = "user", column = "user_id", one = @One(select = "org.hrdroom.hrdroombackend.repository.UserRepository.findUserByInternalId")),
+            @Result(property = "user", column = "user_id", one = @One(select = "org.hrdroom.hrdroombackend.repository.UserRepository.findUserById")),
             @Result(property = "assessment", column = "assessment_id", one = @One(select = "org.hrdroom.hrdroombackend.repository.AssessmentRepository.findById")),
     })
     Submission save(Submission submission);
@@ -31,4 +31,24 @@ public interface SubmissionRepository {
     @ResultMap("submissionMapper")
     @Select("SELECT * FROM submissions WHERE assessment_id = #{assessmentId} AND user_id = #{userId}")
     List<Submission> findCurrentUserByAssessmentId(UUID userId, UUID assessmentId);
+
+    @Update("""
+        UPDATE submissions SET
+            status = #{status}::submission_status_enum,
+            is_resubmission = #{isResubmission},
+            student_notes = #{studentNotes},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE submission_id = #{submissionId}
+    """)
+    void update(Submission submission);
+
+    @Update("UPDATE submissions SET is_deleted = true, updated_at = CURRENT_TIMESTAMP WHERE submission_id = #{submissionId}")
+    void softDelete(UUID submissionId);
+
+    @ResultMap("submissionMapper")
+    @Select("SELECT * FROM submissions WHERE is_deleted = false ORDER BY submitted_at DESC OFFSET #{offset} LIMIT #{size}")
+    List<Submission> findAll(Integer offset, Integer size);
+
+    @Update("UPDATE submissions SET status = #{status}::submission_status_enum, updated_at = CURRENT_TIMESTAMP WHERE submission_id = #{submissionId}")
+    void updateStatus(UUID submissionId, String status);
 }

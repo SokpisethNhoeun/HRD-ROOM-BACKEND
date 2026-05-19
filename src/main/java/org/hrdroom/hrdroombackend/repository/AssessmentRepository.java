@@ -2,8 +2,6 @@ package org.hrdroom.hrdroombackend.repository;
 
 import org.apache.ibatis.annotations.*;
 import org.hrdroom.hrdroombackend.model.entity.Assessment;
-import org.hrdroom.hrdroombackend.model.enumeration.assessment.AssessmentSortBy;
-import org.hrdroom.hrdroombackend.model.response.AssessmentResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -15,7 +13,7 @@ public interface AssessmentRepository {
     INSERT INTO assessments (title, grading_rubric, description, max_score, assessment_type, status, start_at, due_at, 
                            required_daily_minutes, allow_late_submissions, created_time_zone, user_id, subject_id)
     VALUES (#{title}, #{gradingRubric}, #{description}, #{maxScore}, 
-            #{status}::assessment_status_enum,#{assessmentType}::assessment_type_enum, #{startAt}, #{dueAt}, #{requiredDailyMinutes}, #{allowLateSubmissions}, 
+            #{assessmentType}::assessment_type_enum, #{status}::assessment_status_enum, #{startAt}, #{dueAt}, #{requiredDailyMinutes}, #{allowLateSubmissions}, 
             #{createdTimeZone}, #{userId}, #{subjectId})
     RETURNING *;
     """)
@@ -30,12 +28,37 @@ public interface AssessmentRepository {
     Assessment findById(UUID assessmentId);
 
     @ResultMap("AssessmentMap")
-    @Select("SELECT * FROM assessments WHERE is_deleted = false ORDER BY #{sortBy.value} OFFSET #{page} LIMIT #{size}")
-    List<Assessment> findAll(Integer page, Integer size, AssessmentSortBy sortBy);
+    @Select("""
+        <script>
+        SELECT * FROM assessments 
+        WHERE is_deleted = false
+        <if test='status != null'>
+          AND status = #{status}::assessment_status_enum
+        </if>
+        <if test='type != null'>
+          AND assessment_type = #{type}::assessment_type_enum
+        </if>
+        <if test='subjectId != null'>
+          AND subject_id = #{subjectId}
+        </if>
+        ORDER BY ${sortBy} DESC
+        OFFSET #{offset} LIMIT #{size}
+        </script>
+    """)
+    List<Assessment> findAll(@Param("offset") Integer offset, @Param("size") Integer size, @Param("sortBy") String sortBy, @Param("status") String status, @Param("type") String type, @Param("subjectId") java.util.UUID subjectId);
 
     @ResultMap("AssessmentMap")
     @Select("SELECT * FROM assessments WHERE user_id = #{userId} AND is_deleted = false ORDER BY created_at DESC")
     List<Assessment> findByUserId(UUID userId);
+
+    @ResultMap("AssessmentMap")
+    @Select("""
+        SELECT a.* FROM assessments a
+        JOIN assessment_assigns aa ON a.assessment_id = aa.assessment_id
+        WHERE aa.classroom_id = #{classroomId} AND a.is_deleted = false
+        ORDER BY a.created_at DESC
+    """)
+    List<Assessment> findByClassroomId(UUID classroomId);
 
     @Update("""
     UPDATE assessments SET

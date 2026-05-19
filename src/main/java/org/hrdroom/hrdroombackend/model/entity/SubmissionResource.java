@@ -1,22 +1,19 @@
 package org.hrdroom.hrdroombackend.model.entity;
 
 import lombok.*;
+import lombok.experimental.SuperBuilder;
 import org.hrdroom.hrdroombackend.model.enumeration.ResourceType;
 
 import java.time.Instant;
 import java.util.UUID;
 
+@EqualsAndHashCode(callSuper = true)
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
-public class SubmissionResource{
+@SuperBuilder
+public class SubmissionResource extends Resource {
     private UUID submissionResourceId;
-    private String fileName;
-    private String resourceUrl;
-    private String mimeType;
-    private Long fileSize;
-    private ResourceType resourceType;
     private Instant uploadedAt;
     private UUID submissionId;
 }

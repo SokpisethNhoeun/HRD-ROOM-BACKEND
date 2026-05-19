@@ -81,22 +81,26 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
     public void syncUser(UserRepresentation kcUser) {
         UUID keycloakUserId = UUID.fromString(kcUser.getId());
         User existingUser = userRepository.findByKeycloakUserId(keycloakUserId);
+        boolean foundByEmail = false;
+
+        if (existingUser == null) {
+            existingUser = userRepository.findByEmail(kcUser.getEmail());
+            if (existingUser != null) {
+                foundByEmail = true;
+            }
+        }
 
         String roleName = extractRole(kcUser);
         UUID roleId = roleRepository.findRoleIdByName(roleName);
 
-        if (roleId == null) {
-            log.warn("Role '{}' not found in database for user {}. Trying fallback to 'STUDENT'.", roleName, kcUser.getEmail());
-            roleId = roleRepository.findRoleIdByName(UserRole.STUDENT.getValue());
-        }
-
-        if (roleId == null) {
-            log.error("CRITICAL: Role 'STUDENT' also not found in database. Cannot sync user {}. Please ensure your 'roles' table is populated as per schema.sql.", kcUser.getEmail());
-            return;
+        if(roleId == null) {
+            roleId = roleRepository.insertRole(roleName);
         }
 
         String ayIdStr = extractAttribute(kcUser, "activeAcademicYearId");
         UUID ayId = (ayIdStr != null) ? UUID.fromString(ayIdStr) : null;
+
+        String kcProfileImage = extractAttribute(kcUser, "profileImageUrl");
 
         User user = User.builder()
                 .keycloakUserId(keycloakUserId)
@@ -108,7 +112,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
                 .gender(extractGender(kcUser))
                 .birthdate(extractDob(kcUser))
                 .address(extractAttribute(kcUser, "address"))
-                .profileImage(extractAttribute(kcUser, "profile_image"))
+                .profileImage(kcProfileImage)
                 .roleId(roleId)
                 .timeZone("Asia/Phnom_Penh")
                 .academicYearId(ayId)
@@ -117,9 +121,12 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
         if (existingUser == null) {
             userRepository.insertUser(user);
             log.debug("Inserted new user from Keycloak: {}", user.getEmail());
+        } else if (foundByEmail) {
+            userRepository.updateUserByEmail(user);
+            log.debug("Updated existing user (by email) from Keycloak: {}", user.getEmail());
         } else {
-            userRepository.updateUserByKeycloakUserId(user);
-            log.debug("Updated existing user from Keycloak: {}", user.getEmail());
+            userRepository.updateUserByEmail(user); // Both methods now use email or we can use email as it's unique
+            log.debug("Updated existing user (by Keycloak ID) from Keycloak: {}", user.getEmail());
         }
     }
 

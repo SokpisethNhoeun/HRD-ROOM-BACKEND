@@ -13,13 +13,6 @@ CREATE TYPE assessment_type_enum AS ENUM (
     'MINI_PROJECT'
     );
 
-CREATE TYPE assessment_status_enum AS ENUM (
-    'NOT_YET',
-    'IN_PROGRESS',
-    'CLOSED',
-    'ARCHIVED'
-    );
-
 CREATE TYPE resource_type_enum AS ENUM (
     'LINK',
     'FILE'
@@ -459,7 +452,7 @@ CREATE TABLE subject_details (
 ALTER TABLE users ADD academic_year_id UUID;
 
 insert into roles values
-                      (default, 'instructor', 'teacher role'),
+                      (default, 'teacher', 'teacher role'),
                       (default, 'student', 'student role');
 
 

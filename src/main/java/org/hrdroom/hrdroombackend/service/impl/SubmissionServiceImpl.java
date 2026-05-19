@@ -2,20 +2,19 @@ package org.hrdroom.hrdroombackend.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.exception.BadRequestException;
+import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
+import org.hrdroom.hrdroombackend.mapper.GradeMapper;
 import org.hrdroom.hrdroombackend.mapper.SubmissionMapper;
 import org.hrdroom.hrdroombackend.mapper.UserMapper;
 import org.hrdroom.hrdroombackend.model.entity.*;
-import org.hrdroom.hrdroombackend.model.enumeration.AssessmentStatus;
-import org.hrdroom.hrdroombackend.model.enumeration.ResourceType;
-import org.hrdroom.hrdroombackend.model.enumeration.StorageFolder;
-import org.hrdroom.hrdroombackend.model.enumeration.SubmissionStatus;
+import org.hrdroom.hrdroombackend.model.enumeration.*;
+import org.hrdroom.hrdroombackend.model.request.GradeRequest;
 import org.hrdroom.hrdroombackend.model.request.SubmissionRequest;
+import org.hrdroom.hrdroombackend.model.response.GradeResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
-import org.hrdroom.hrdroombackend.repository.AssessmentRepository;
-import org.hrdroom.hrdroombackend.repository.SubmissionRepository;
-import org.hrdroom.hrdroombackend.repository.SubmissionResourceRepository;
+import org.hrdroom.hrdroombackend.repository.*;
 import org.hrdroom.hrdroombackend.service.SubmissionService;
 import org.hrdroom.hrdroombackend.utils.S3Utils;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
@@ -35,7 +34,10 @@ public class SubmissionServiceImpl implements SubmissionService {
     private final AssessmentRepository assessmentRepository;
     private final SubmissionRepository submissionRepository;
     private final SubmissionResourceRepository submissionResourceRepository;
+    private final GradeRepository gradeRepository;
+    private final UserRepository userRepository;
     private final SubmissionMapper submissionMapper;
+    private final GradeMapper gradeMapper;
     private final S3Utils s3Utils;
     private final UserAuthenticated userAuthenticated;
     private final UserMapper userMapper;
@@ -85,9 +87,9 @@ public class SubmissionServiceImpl implements SubmissionService {
         if(submissionRequest.getLink() != null) {
             SubmissionResource submissionResource = SubmissionResource.builder()
                     .submissionId(submission.getSubmissionId())
-                    .fileName(ResourceType.LINK.name())
+                    .fileName("Resource Link")
                     .resourceUrl(submissionRequest.getLink())
-                    .mimeType(ResourceType.LINK.name())
+                    .mimeType("text/plain")
                     .fileSize(null)
                     .resourceType(ResourceType.LINK)
                     .uploadedAt(Instant.now())
@@ -130,6 +132,30 @@ public class SubmissionServiceImpl implements SubmissionService {
         return submissionResponse;
     }
 
+    private SubmissionResponse mapToResponse(Submission submission) {
+        SubmissionResponse response = submissionMapper.toResponse(submission);
+        response.setStudentName(submission.getUser().getFullName());
+        response.setAssessmentTitle(submission.getAssessment().getTitle());
+
+        List<SubmissionResource> resources = submissionResourceRepository.findAllBySubmissionId(submission.getSubmissionId());
+        resources.forEach(res -> res.setResourceType(
+                !Objects.equals(res.getMimeType(), ResourceType.LINK.name()) ? ResourceType.FILE : ResourceType.LINK
+        ));
+        response.setSubmissionResources(resources);
+
+        Grade grade = gradeRepository.findBySubmissionId(submission.getSubmissionId());
+        if (grade != null) {
+            GradeResponse gradeResponse = gradeMapper.toResponse(grade);
+            User grader = userRepository.findUserById(grade.getUserId());
+            if (grader != null) {
+                gradeResponse.setGraderName(grader.getFullName());
+            }
+            response.setGrade(gradeResponse);
+        }
+
+        return response;
+    }
+
     @Override
     public SubmissionResponse getSubmissionById(UUID submissionId) {
 
@@ -139,7 +165,7 @@ public class SubmissionServiceImpl implements SubmissionService {
             throw new ResourceNotFoundException("Submission not found with id: " + submissionId);
         }
 
-        return submissionMapper.toResponse(submission);
+        return mapToResponse(submission);
     }
 
     @Override
@@ -151,19 +177,7 @@ public class SubmissionServiceImpl implements SubmissionService {
             throw new ResourceNotFoundException("Submission not found with this assessment id: " + assessmentId);
         }
 
-        return submissions.stream().map(submission -> SubmissionResponse.builder()
-                .submissionId(submission.getSubmissionId())
-                .status(submission.getStatus())
-                .submittedAt(submission.getSubmittedAt())
-                .isResubmission(submission.getIsResubmission())
-                .studentName(submission.getUser().getFullName())
-                .assessmentTitle(submission.getAssessment().getTitle())
-                .submissionResources(submissionResourceRepository.findAllBySubmissionId(submission.getSubmissionId()).stream().map(submissionResource -> {
-                    submissionResource
-                            .setResourceType(!Objects.equals(submissionResource.getMimeType(), ResourceType.LINK.name()) ? ResourceType.FILE : ResourceType.LINK);
-                    return submissionResource;
-                }).toList())
-                .build()).toList();
+        return submissions.stream().map(this::mapToResponse).toList();
     }
 
     @Override
@@ -176,34 +190,85 @@ public class SubmissionServiceImpl implements SubmissionService {
             throw new ResourceNotFoundException("You have not submitted this assessment yet");
         }
 
-        return submissions.stream().map(submission -> SubmissionResponse.builder()
-                .submissionId(submission.getSubmissionId())
-                .status(submission.getStatus())
-                .submittedAt(submission.getSubmittedAt())
-                .isResubmission(submission.getIsResubmission())
-                .studentName(submission.getUser().getFullName())
-                .assessmentTitle(submission.getAssessment().getTitle())
-                .submissionResources(submissionResourceRepository.findAllBySubmissionId(submission.getSubmissionId()))
-                .build()).toList();
+        return submissions.stream().map(this::mapToResponse).toList();
     }
 
     @Override
     public List<SubmissionResponse> getAllSubmissions(Integer page, Integer size) {
-        return List.of();
+        int offset = (page - 1) * size;
+        List<Submission> submissions = submissionRepository.findAll(offset, size);
+        return submissions.stream().map(this::mapToResponse).toList();
     }
 
+    @Transactional
     @Override
     public void deleteSubmission(UUID id) {
-
+        Submission submission = submissionRepository.findById(id);
+        if (submission == null) {
+            throw new ResourceNotFoundException("Submission not found with id: " + id);
+        }
+        submissionRepository.softDelete(id);
     }
 
+    @Transactional
     @Override
     public void updateSubmission(UUID id, SubmissionRequest submissionRequest) {
-
+        Submission submission = submissionRepository.findById(id);
+        if (submission == null) {
+            throw new ResourceNotFoundException("Submission not found with id: " + id);
+        }
+        
+        submission.setStudentNotes(submissionRequest.getStudentNotes());
+        submissionRepository.update(submission);
     }
 
+    @Transactional
     @Override
     public void updateSubmissionStatus(UUID id, SubmissionStatus status) {
+        Submission submission = submissionRepository.findById(id);
+        if (submission == null) {
+            throw new ResourceNotFoundException("Submission not found with id: " + id);
+        }
+        submissionRepository.updateStatus(id, status.name());
+    }
 
+    @Transactional
+    @Override
+    public void gradeSubmission(GradeRequest gradeRequest) {
+        Submission submission = submissionRepository.findById(gradeRequest.getSubmissionId());
+        if (submission == null) {
+            throw new ResourceNotFoundException("Submission not found with id: " + gradeRequest.getSubmissionId());
+        }
+
+        UserResponse currentUser = userAuthenticated.getCurrentUser();
+
+        if (!currentUser.getRole().equals(UserRole.TEACHER.getValue())) {
+            throw new ForbiddenAccessException("Only teachers can grade submissions.");
+        }
+
+        Assessment assessment = submission.getAssessment();
+        if (assessment == null || !assessment.getUserId().equals(currentUser.getUserId())) {
+            throw new ForbiddenAccessException("You can only grade submissions for assessments you created.");
+        }
+        
+        Grade existingGrade = gradeRepository.findBySubmissionId(gradeRequest.getSubmissionId());
+        if (existingGrade != null) {
+            existingGrade.setScore(gradeRequest.getScore());
+            existingGrade.setFeedback(gradeRequest.getFeedback());
+            existingGrade.setGradedAt(Instant.now());
+            existingGrade.setUserId(currentUser.getUserId());
+            gradeRepository.update(existingGrade);
+        } else {
+            Grade newGrade = Grade.builder()
+                    .score(gradeRequest.getScore())
+                    .feedback(gradeRequest.getFeedback())
+                    .gradedAt(Instant.now())
+                    .submissionId(submission.getSubmissionId())
+                    .userId(currentUser.getUserId())
+                    .build();
+            gradeRepository.insert(newGrade);
+        }
+
+        submissionRepository.updateStatus(submission.getSubmissionId(), SubmissionStatus.GRADED.name());
     }
 }

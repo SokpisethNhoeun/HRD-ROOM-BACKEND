@@ -12,13 +12,16 @@ import org.hrdroom.hrdroombackend.model.response.ErrorDetails;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.util.MimeType;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
 
+import java.awt.*;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Set;
@@ -34,7 +37,10 @@ public class S3Utils {
     @Value("${S3_BUCKET_NAME}")
     private String bucketName;
 
-    private final Set<String> IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif", "bmp", "webp", "tiff");
+//    private final Set<PageAttributes.MediaType> IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif", "bmp", "webp", "tiff");
+    private final Set<MediaType> IMAGE_EXTENSIONS = Set.of(MediaType.IMAGE_GIF, MediaType.IMAGE_JPEG,
+                                                           MediaType.IMAGE_PNG, MediaType.valueOf("image/jpg"),
+                                                           MediaType.valueOf("image/webp"));
 
     private void createBucketIfNotExists(String bucketName) {
         if (bucketName == null || bucketName.trim().isEmpty()) {
@@ -73,7 +79,8 @@ public class S3Utils {
         Long fileSize = file.getSize();
         String mimeType = file.getContentType();
 
-        String extension = originalFileName.substring(originalFileName.lastIndexOf("."));
+        String extension = originalFileName.substring(originalFileName.lastIndexOf("."))
+                .replace(".", "");
 
         if(!isImageFile(extension) && storageFolder == StorageFolder.PROFILES){
            throw new UnsupportedMediaUploadException("Unsupported file type",
@@ -81,7 +88,7 @@ public class S3Utils {
                            .field(null)
                            .reason(null)
                            .message("This file type is not supported for user profile image")
-                           .allowedValues(IMAGE_EXTENSIONS.stream().toList())
+                           .allowedValues(IMAGE_EXTENSIONS.stream().map(MimeType::getSubtype).toList())
                            .build());
         }
 
@@ -108,7 +115,7 @@ public class S3Utils {
     }
 
     private Boolean isImageFile(String fileExtension){
-        return IMAGE_EXTENSIONS.contains(fileExtension);
+        return IMAGE_EXTENSIONS.stream().map(MediaType::getSubtype).toList().contains(fileExtension);
     }
 
     public Resource getFileByFileName(String fileName) {

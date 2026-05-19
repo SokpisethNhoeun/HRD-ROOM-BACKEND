@@ -26,7 +26,7 @@ public class JwtAccessDeniedHandler implements AccessDeniedHandler {
                        AccessDeniedException accessDeniedException) throws IOException, ServletException {
 
         ApiResponse<Void> apiResponse = ApiResponse.<Void>builder()
-                .message("You don't have permission to access this resource.")
+                .message("You don't have permission to access this resource")
                 .payload(null)
                 .status(HttpStatus.FORBIDDEN.value())
                 .code(AuthErrorCode.ACCESS_DENIED.name())

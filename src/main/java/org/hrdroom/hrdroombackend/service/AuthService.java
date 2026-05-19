@@ -3,7 +3,6 @@ package org.hrdroom.hrdroombackend.service;
 import org.hrdroom.hrdroombackend.exception.BadRequestException;
 import org.hrdroom.hrdroombackend.model.request.auth.*;
 import org.hrdroom.hrdroombackend.model.response.ActiveAcademicYearResponse;
-import org.hrdroom.hrdroombackend.model.response.ExternalApiResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.model.enumeration.OTP_ACTION;
 import org.hrdroom.hrdroombackend.model.response.LoginResponse;

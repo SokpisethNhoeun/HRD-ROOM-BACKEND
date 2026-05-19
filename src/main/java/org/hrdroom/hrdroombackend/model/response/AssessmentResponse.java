@@ -5,7 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.hrdroom.hrdroombackend.model.entity.AssessmentAssign;
+import org.hrdroom.hrdroombackend.model.entity.AssessmentResource;
 
 import java.time.Instant;
 import java.util.List;
@@ -30,4 +30,10 @@ public class AssessmentResponse {
     private AssignedByResponse assignedBy;
     private SubjectResponse subject;
     private List<SubmissionResponse> studentWorks;
+    private List<AssessmentResource> resources;
+    private Long totalTimeSpentMinutes;
+    private Long timeSpentTodayMinutes;
+    private Long remainingDailyMinutes;
+    private List<WorkSessionResponse> workSessions;
+    private String currentSubmissionStatus;
 }

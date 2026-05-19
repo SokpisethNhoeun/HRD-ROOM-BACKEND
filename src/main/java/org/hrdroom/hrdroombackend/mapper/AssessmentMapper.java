@@ -31,5 +31,6 @@ public interface AssessmentMapper {
 
     @Mapping(target = "assessmentAssignId", ignore = true)
     @Mapping(target = "assignedAt", ignore = true)
+    @Mapping(target = "classroomId", ignore = true)
     AssessmentAssign toAssignEntity(AssessmentAssignRequest request);
 }

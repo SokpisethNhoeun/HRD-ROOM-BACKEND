@@ -32,13 +32,6 @@ public class JwtEntryPoint implements AuthenticationEntryPoint {
         String message = "Authentication is required to access this resource.",
                 code = AuthErrorCode.UNAUTHORIZED.name();
 
-        ErrorDetails errorDetails = ErrorDetails.builder()
-                .field(null)
-                .reason(null)
-                .message(authException.getMessage())
-                .allowedValues(null)
-                .build();
-
         if (authException.getCause() instanceof JwtValidationException jwtValidationException) {
             boolean isExpired = jwtValidationException.getErrors()
                     .stream()
@@ -49,6 +42,9 @@ public class JwtEntryPoint implements AuthenticationEntryPoint {
                 message = "Token is invalid or expired. Please try to login again.";
                 code = AuthErrorCode.INVALID_TOKEN.name();
             }
+        } else if (authException.getMessage() != null && authException.getMessage().contains("Read timed out")) {
+            message = "Authentication service is temporarily unavailable. Please try again later.";
+            code = "AUTH_SERVICE_TIMEOUT";
         }
 
         ApiResponse<Void> apiResponse = ApiResponse.<Void>builder()
@@ -60,7 +56,6 @@ public class JwtEntryPoint implements AuthenticationEntryPoint {
                         : AuthErrorCode.INVALID_TOKEN.name())
                 .isSuccess(false)
                 .timestamp(Instant.now())
-                .errors(List.of(errorDetails))
                 .path(request.getRequestURI())
                 .build();
 

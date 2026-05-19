@@ -23,4 +23,5 @@ public class SubmissionResponse {
     private String assessmentTitle;
     private Boolean isResubmission;
     private List<SubmissionResource> submissionResources;
+    private GradeResponse grade;
 }

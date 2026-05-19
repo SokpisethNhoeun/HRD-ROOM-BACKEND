@@ -55,6 +55,6 @@ external:
   api:
     base-url: ${API_BASE_URL}
 
-admin:
-  username: ${ADMIN_USER}
-  password: ${ADMIN_PASSWORD}
+#admin:
+#  username: ${ADMIN_USER}
+#  password: ${ADMIN_PASSWORD}

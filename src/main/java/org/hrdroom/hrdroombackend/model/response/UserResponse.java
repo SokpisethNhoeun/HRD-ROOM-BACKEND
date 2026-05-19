@@ -25,7 +25,7 @@ public class UserResponse {
     private String gender;
     private LocalDate birthdate;
     private String address;
-    private String profileImage;
+    private String profileImageUrl;
     private String role;
     private ActiveAcademicYearResponse activeAcademicYearId;
 }
