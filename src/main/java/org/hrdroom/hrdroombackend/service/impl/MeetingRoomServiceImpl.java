@@ -32,12 +32,13 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
     }
 
     @Override
-    public MeetingRoom findMeetingRoomById(UUID roomId, UUID userId) {
-            if (!meetingRoomRepository.isActiveParticipant(roomId, userId)){
+    public MeetingRoom findMeetingRoomById(UUID meetingRoomId) {
+            UUID userId = userAuthenticated.getCurrentUser().getUserId();
+            if (!meetingRoomRepository.isActiveParticipant(meetingRoomId, userId)){
                 throw new ResourceNotFoundException("you don't have permission to meeting room");
             }
 
-            MeetingRoom meetingRoom =meetingRoomRepository.findMeetingRoomById(roomId);
+            MeetingRoom meetingRoom =meetingRoomRepository.findMeetingRoomById(meetingRoomId);
             if(meetingRoom==null){
             throw  new ResourceNotFoundException("Meeting room not found");
             }
@@ -46,16 +47,18 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
     }
 
     @Override
-    public boolean isActiveParticipant(UUID roomId, UUID userId) {
-        return meetingRoomRepository.isActiveParticipant(roomId, userId);
+    public boolean isActiveParticipant(UUID meetingRoomId) {
+        UUID  userId = userAuthenticated.getCurrentUser().getUserId();
+        return meetingRoomRepository.isActiveParticipant(meetingRoomId, userId);
     }
 
     @Override
-    public int countActiveParticipants(UUID roomId,UUID userId) {
-        if (!meetingRoomRepository.isActiveParticipant(roomId, userId)){
+    public int countActiveParticipants(UUID meetingRoomId) {
+        UUID  userId = userAuthenticated.getCurrentUser().getUserId();
+        if (!meetingRoomRepository.isActiveParticipant(meetingRoomId,userId)){
             throw new ResourceNotFoundException("you don't have permission to meeting room");
         }
-        return meetingRoomRepository.countActiveParticipants(roomId, userId);
+        return meetingRoomRepository.countActiveParticipants(meetingRoomId, userId);
     }
 
     @Override

@@ -2,6 +2,7 @@ package org.hrdroom.hrdroombackend.service.impl;
 
 import jakarta.ws.rs.NotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.hrdroom.hrdroombackend.exception.BadRequestException;
 import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.model.request.ChatMessageRequest;
@@ -12,7 +13,9 @@ import org.hrdroom.hrdroombackend.service.MeetingRoomService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.stereotype.Service;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -23,9 +26,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final MeetingRoomService meetingRoomService;
     @Override
     public List<ChatMessageResponse> getAllChatMessages(UUID roomId, int page, int size) {
-        UUID userId = userAuthenticated.getCurrentUser().getUserId();
-        if (!meetingRoomService.isActiveParticipant(roomId, userId)){
-            throw new NotFoundException("you don't have permission to meeting room");
+        if (!meetingRoomService.isActiveParticipant(roomId)){
+            throw new BadRequestException("you don't have permission to meeting room");
         }
         int offset = (page - 1) * size;
         return chatMessageRepository.getAllChatMessages(roomId, offset, size);
@@ -34,26 +36,34 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Override
     public ChatMessageResponse createMessage(UUID roomId, ChatMessageRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
-        if (!meetingRoomService.isActiveParticipant(roomId, userId)){
-            throw new NotFoundException("you don't have permission to meeting room");
+
+        if (!meetingRoomService.isActiveParticipant(roomId)) {
+            throw new BadRequestException("You don't have permission to meeting room");
         }
-        ChatMessageResponse chatMessage= chatMessageRepository.createMessage(roomId, request, userId);
-         if(request.getMentionUserIds()!=null && !request.getMentionUserIds().isEmpty()){
 
-             for (UUID mentionUserId:
-                  request.getMentionUserIds()) {
-                 chatMessageRepository.createMention(chatMessage.getChatMessageId(),mentionUserId);
-             }
+        ChatMessageResponse chatMessage =
+                chatMessageRepository.createMessage(roomId, request, userId);
 
-         }
+        if (request.getMentionUserIds() != null && !request.getMentionUserIds().isEmpty()) {
+            Set<UUID> mentionUserIds = new HashSet<>(request.getMentionUserIds());
 
-        return chatMessageRepository.getMessageById(roomId,chatMessage.getChatMessageId());
+            for (UUID mentionUserId : mentionUserIds) {
+                chatMessageRepository.createMention(
+                        chatMessage.getChatMessageId(),
+                        mentionUserId
+                );
+            }
+        }
+
+        return chatMessageRepository.getMessageById(
+                roomId,
+                chatMessage.getChatMessageId()
+        );
     }
 
     @Override
     public ChatMessageResponse getMessageById(UUID roomId,UUID messageId) {
-        UUID userId = userAuthenticated.getCurrentUser().getUserId();
-        if (!meetingRoomService.isActiveParticipant(roomId, userId)){
+        if (!meetingRoomService.isActiveParticipant(roomId)){
             throw new NotFoundException("you don't have permission to meeting room");
         }
         ChatMessageResponse message = chatMessageRepository.getMessageById(roomId,messageId);

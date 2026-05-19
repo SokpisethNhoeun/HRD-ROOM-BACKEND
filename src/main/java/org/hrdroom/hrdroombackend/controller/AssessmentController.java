@@ -12,6 +12,7 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
+import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
 import org.hrdroom.hrdroombackend.model.enumeration.AssessmentStatus;
 import org.hrdroom.hrdroombackend.model.enumeration.AssessmentType;
 import org.hrdroom.hrdroombackend.model.enumeration.assessment.AssessmentSortBy;
@@ -22,6 +23,7 @@ import org.hrdroom.hrdroombackend.model.response.AssessmentAssignResponse;
 import org.hrdroom.hrdroombackend.model.response.AssessmentResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionResponse;
 import org.hrdroom.hrdroombackend.service.AssessmentService;
+import org.hrdroom.hrdroombackend.service.MeetingRoomService;
 import org.hrdroom.hrdroombackend.service.SubmissionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -43,6 +45,7 @@ public class AssessmentController {
 
     private final AssessmentService assessmentService;
     private final SubmissionService submissionService;
+    private final MeetingRoomService meetingRoomService;
     private final ObjectMapper objectMapper;
     private final Validator validator;
 
@@ -72,7 +75,7 @@ public class AssessmentController {
             @RequestPart(value = "files", required = false) List<MultipartFile> files) throws JsonProcessingException {
 
         AssessmentRequest request = objectMapper.findAndRegisterModules().readValue(assessmentRequestJson, AssessmentRequest.class);
-        
+
         Set<ConstraintViolation<AssessmentRequest>> violations = validator.validate(request);
         if (!violations.isEmpty()) {
             throw new ConstraintViolationException(violations);
@@ -166,5 +169,13 @@ public class AssessmentController {
     public ResponseEntity<ApiResponse<List<SubmissionResponse>>> getMySubmissionByAssessmentId(@PathVariable UUID assessmentId){
         List<SubmissionResponse> submissionResponse = submissionService.getMySubmissionByAssessmentId(assessmentId);
         return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.success("Submission fetch successfully",submissionResponse));
+    }
+
+    @Operation(description = "get meeting room by assessment id")
+    @GetMapping("/{assessmentId}/meetingRoom")
+    public ResponseEntity<ApiResponse<MeetingRoom>> getMeetingRoomByAssessmentId(@PathVariable UUID assessmentId)
+    {
+        MeetingRoom meetingRoom = meetingRoomService.getMeetingRoomByAssessmentId(assessmentId);
+        return ResponseEntity.ok(ApiResponse.success("get MeetingRoom By Assessment Id successfully",meetingRoom));
     }
 }

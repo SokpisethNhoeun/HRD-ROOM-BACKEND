@@ -10,7 +10,9 @@ import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.service.MeetingRoomService;
+import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,13 +28,15 @@ import java.util.UUID;
 public class MeetingRoomController {
 
 private  final MeetingRoomService meetingRoomService;
+    private final UserAuthenticated userAuthenticated;
 
-    @Operation(description = "get meeting room by assessment id")
-    @GetMapping("/{assessment-id}")
-    public ResponseEntity<ApiResponse<MeetingRoom>> getMeetingRoomByAssessmentId(@PathVariable(name = "assessment-id") UUID assessmentId)
+
+    @Operation(description = "get meeting room by meeting id")
+    @GetMapping("/{meetingRoomId}")
+    public ResponseEntity<ApiResponse<MeetingRoom>> findMeetingRoomById(@PathVariable UUID meetingRoomId)
     {
-        MeetingRoom meetingRoom = meetingRoomService.getMeetingRoomByAssessmentId(assessmentId);
-        return ResponseEntity.ok(ApiResponse.success("get MeetingRoom By Assessment Id successfully",meetingRoom));
+        MeetingRoom meetingRoom = meetingRoomService.findMeetingRoomById(meetingRoomId);
+        return ResponseEntity.ok(ApiResponse.success("get MeetingRoom By meetingRoomId successfully",meetingRoom));
     }
     @Operation(description = "update meeting room to closed")
     @PutMapping("/{meetingRoomId}")

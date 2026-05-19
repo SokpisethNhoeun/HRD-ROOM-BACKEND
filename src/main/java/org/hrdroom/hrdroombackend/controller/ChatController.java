@@ -30,31 +30,31 @@ public class ChatController {
     private final ChatMessageService chatMessageService;
     private final SimpMessagingTemplate messagingTemplate;
 
-    @Operation(summary = "get all messages from room")
-    @GetMapping("/rooms/{roomId}/messages")
-    public ResponseEntity<ApiResponse<List<ChatMessageResponse>>> getAllChatMessages(@PathVariable UUID roomId,@Positive @RequestParam(defaultValue = "1") int page, @Positive @RequestParam(defaultValue = "20") int size) {
-        List<ChatMessageResponse> chatMessages = chatMessageService.getAllChatMessages(roomId,page,size);
+    @Operation(summary = "get all messages from meeting rooms")
+    @GetMapping("/meeting-room/{meetingRoomId}/messages")
+    public ResponseEntity<ApiResponse<List<ChatMessageResponse>>> getAllChatMessages(@PathVariable UUID meetingRoomId,@Positive @RequestParam(defaultValue = "1") int page, @Positive @RequestParam(defaultValue = "20") int size) {
+        List<ChatMessageResponse> chatMessages = chatMessageService.getAllChatMessages(meetingRoomId,page,size);
         return ResponseEntity.ok(ApiResponse.success("Chat messages received ", chatMessages,HttpStatus.OK));
     }
 
-    @Operation(summary = "create message in room")
-    @PostMapping("/rooms/{roomId}/messages")
-    public ResponseEntity<ApiResponse<ChatMessageResponse>> createMessage(@PathVariable UUID roomId, @Valid @RequestBody ChatMessageRequest request) {
-        ChatMessageResponse createMessage = chatMessageService.createMessage(roomId, request);
+    @Operation(summary = "create message in meeting room")
+    @PostMapping("/meeting-room/{meetingRoomId}/messages")
+    public ResponseEntity<ApiResponse<ChatMessageResponse>> createMessage(@PathVariable UUID meetingRoomId, @Valid @RequestBody ChatMessageRequest request) {
+        ChatMessageResponse createMessage = chatMessageService.createMessage(meetingRoomId, request);
 
         // Broadcast to WebSocket subscribers
-        messagingTemplate.convertAndSend("/topic/rooms/" + roomId + "/messages", createMessage);
+        messagingTemplate.convertAndSend("/topic/meeting-room/" + meetingRoomId + "/messages", createMessage);
 
         return ResponseEntity.ok(ApiResponse.success("Chat message created ", createMessage, HttpStatus.OK));
     }
 
     @Operation(summary = "delete a chat message")
-    @DeleteMapping("/rooms/{roomId}")
-    public ResponseEntity<ApiResponse<Void>> deleteMessage(@PathVariable UUID roomId ,@RequestParam UUID messageId) {
-         chatMessageService.deleteMessage(roomId,messageId);
+    @DeleteMapping("/meeting-room/{meetingRoomId}")
+    public ResponseEntity<ApiResponse<Void>> deleteMessage(@PathVariable UUID meetingRoomId ,@RequestParam UUID messageId) {
+         chatMessageService.deleteMessage(meetingRoomId,messageId);
 
         // Broadcast deletion event (send the messageId that was deleted)
-        messagingTemplate.convertAndSend("/topic/rooms/" + roomId + "/messages/delete", messageId);
+        messagingTemplate.convertAndSend("/topic/meeting-room/" + meetingRoomId + "/messages/delete", messageId);
 
         return ResponseEntity.ok(ApiResponse.success("Chat message deleted successfully", null, HttpStatus.OK));
     }
