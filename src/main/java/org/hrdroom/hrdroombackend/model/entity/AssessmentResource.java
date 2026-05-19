@@ -1,6 +1,7 @@
 package org.hrdroom.hrdroombackend.model.entity;
 
 import lombok.*;
+import lombok.experimental.SuperBuilder;
 
 import java.util.UUID;
 
@@ -8,7 +9,7 @@ import java.util.UUID;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
+@SuperBuilder
 public class AssessmentResource extends Resource{
     private UUID assessmentResourceId;
     private UUID assessmentId;

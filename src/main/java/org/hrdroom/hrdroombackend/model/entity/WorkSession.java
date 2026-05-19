@@ -16,6 +16,6 @@ public class WorkSession {
     private UUID workSessionId;
     private Instant startedAt;
     private Instant endedAt;
-    private UUID taskId;
+    private UUID assessmentId;
     private UUID userId;
 }

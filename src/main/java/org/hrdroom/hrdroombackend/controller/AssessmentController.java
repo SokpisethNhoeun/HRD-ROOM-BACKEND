@@ -1,10 +1,19 @@
 package org.hrdroom.hrdroombackend.controller;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
+import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
+import org.hrdroom.hrdroombackend.model.enumeration.AssessmentStatus;
+import org.hrdroom.hrdroombackend.model.enumeration.AssessmentType;
 import org.hrdroom.hrdroombackend.model.enumeration.assessment.AssessmentSortBy;
 import org.hrdroom.hrdroombackend.model.request.AssessmentAssignRequest;
 import org.hrdroom.hrdroombackend.model.request.AssessmentRequest;
@@ -15,11 +24,14 @@ import org.hrdroom.hrdroombackend.model.response.SubmissionResponse;
 import org.hrdroom.hrdroombackend.service.AssessmentService;
 import org.hrdroom.hrdroombackend.service.SubmissionService;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 @SecurityRequirement(name = "bearerAuth")
 @RestController
@@ -31,26 +43,42 @@ public class AssessmentController {
 
     private final AssessmentService assessmentService;
     private final SubmissionService submissionService;
+    private final ObjectMapper objectMapper;
+    private final Validator validator;
 
     @GetMapping
     @Operation(summary = "Get all assessment data")
     public ApiResponse<List<AssessmentResponse>> getAllAssessment(
             @RequestParam(required = false, defaultValue = "1") Integer page,
             @RequestParam(required = false, defaultValue = "10") Integer size,
-            @RequestParam(required = false) AssessmentSortBy sortBy
+            @RequestParam(required = false) AssessmentSortBy sortBy,
+            @RequestParam(required = false) AssessmentStatus status,
+            @RequestParam(required = false) AssessmentType type,
+            @RequestParam(required = false) UUID subjectId
             ){
 
-        List<AssessmentResponse> responses = assessmentService.getAllAssessments(page, size, sortBy);
+        List<AssessmentResponse> responses = assessmentService.getAllAssessments(page, size, sortBy, status, type, subjectId);
 
         return ApiResponse.success("Assessments retrieved successfully", responses);
 
     }
 
     @PreAuthorize("hasAuthority('teacher')")
-    @PostMapping
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Create a new assessment")
-    public ApiResponse<AssessmentResponse> createAssessment(@Valid @RequestBody AssessmentRequest request) {
-        AssessmentResponse response = assessmentService.createAssessment(request);
+    public ApiResponse<AssessmentResponse> createAssessment(
+            @Parameter(schema = @Schema(implementation = AssessmentRequest.class))
+            @RequestPart("assessmentRequest") String assessmentRequestJson,
+            @RequestPart(value = "files", required = false) List<MultipartFile> files) throws JsonProcessingException {
+
+        AssessmentRequest request = objectMapper.findAndRegisterModules().readValue(assessmentRequestJson, AssessmentRequest.class);
+        
+        Set<ConstraintViolation<AssessmentRequest>> violations = validator.validate(request);
+        if (!violations.isEmpty()) {
+            throw new ConstraintViolationException(violations);
+        }
+
+        AssessmentResponse response = assessmentService.createAssessment(request, files);
         return ApiResponse.success("Assessment created successfully", response, HttpStatus.CREATED);
     }
 
@@ -69,10 +97,22 @@ public class AssessmentController {
     }
 
     @PreAuthorize("hasAuthority('teacher')")
-    @PutMapping("/{assessmentId}")
+    @PutMapping(value = "/{assessmentId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Update an existing assessment")
-    public ApiResponse<AssessmentResponse> updateAssessment(@PathVariable("assessmentId") UUID id, @Valid @RequestBody AssessmentRequest request) {
-        AssessmentResponse response = assessmentService.updateAssessment(id, request);
+    public ApiResponse<AssessmentResponse> updateAssessment(
+            @PathVariable("assessmentId") UUID id,
+            @Parameter(schema = @Schema(implementation = AssessmentRequest.class))
+            @RequestPart("assessmentRequest") String assessmentRequestJson,
+            @RequestPart(value = "file", required = false) List<MultipartFile> files) throws JsonProcessingException {
+
+        AssessmentRequest request = objectMapper.findAndRegisterModules().readValue(assessmentRequestJson, AssessmentRequest.class);
+
+        Set<ConstraintViolation<AssessmentRequest>> violations = validator.validate(request);
+        if (!violations.isEmpty()) {
+            throw new ConstraintViolationException(violations);
+        }
+
+        AssessmentResponse response = assessmentService.updateAssessment(id, request, files);
         return ApiResponse.success("Assessment updated successfully", response);
     }
 

@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -14,7 +15,7 @@ import java.util.UUID;
 @AllArgsConstructor
 public class AssessmentAssignRequest {
     @NotNull(message = "Classroom ID is required")
-    private UUID classroomId;
+    private List<UUID> classroomId;
 
     @NotNull(message = "Assessment ID is required")
     private UUID assessmentId;

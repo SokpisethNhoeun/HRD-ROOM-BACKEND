@@ -10,17 +10,17 @@ import org.mapstruct.Mapping;
 public interface UserMapper {
 
     @Mapping(target = "activeAcademicYearId.academicYearId", source = "academicYearId")
-    @Mapping(target = "role", source = "roleId")
+    @Mapping(target = "profileImageUrl", source = "profileImage")
+    @Mapping(target = "role", ignore = true)
     UserResponse toUserResponse(User user);
 
-    @Mapping(target = "userId", source = "userId")
     @Mapping(target = "isVerified", source = "emailVerified")
-    @Mapping(target = "profileImage", source = "profileImageUrl")
     @Mapping(target = "role", ignore = true)
     @Mapping(target = "activeAcademicYearId", ignore = true)
     UserResponse toUserResponse(KeycloakUserInfoResponse keycloakUserInfoResponse);
 
 
     @Mapping(target = "academicYearId", source = "activeAcademicYearId.academicYearId")
+    @Mapping(target = "profileImage", source = "profileImageUrl")
     User toUser(UserResponse userResponse);
 }

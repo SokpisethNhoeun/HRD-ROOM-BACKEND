@@ -1,26 +1,32 @@
 package org.hrdroom.hrdroombackend.service.impl;
 
-import org.hrdroom.hrdroombackend.mapper.SubjectMapper;
-import org.hrdroom.hrdroombackend.mapper.SubmissionMapper;
-import org.hrdroom.hrdroombackend.mapper.UserMapper;
-import org.hrdroom.hrdroombackend.model.entity.*;
 import lombok.RequiredArgsConstructor;
+import org.hrdroom.hrdroombackend.exception.BadRequestException;
 import org.hrdroom.hrdroombackend.exception.ConflictException;
 import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.mapper.AssessmentMapper;
-import org.hrdroom.hrdroombackend.model.enumeration.AssessmentStatus;
-import org.hrdroom.hrdroombackend.model.enumeration.ResourceType;
-import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
+import org.hrdroom.hrdroombackend.mapper.SubjectMapper;
+import org.hrdroom.hrdroombackend.mapper.UserMapper;
+import org.hrdroom.hrdroombackend.model.entity.*;
+import org.hrdroom.hrdroombackend.model.enumeration.*;
 import org.hrdroom.hrdroombackend.model.enumeration.assessment.AssessmentSortBy;
 import org.hrdroom.hrdroombackend.model.request.AssessmentAssignRequest;
 import org.hrdroom.hrdroombackend.model.request.AssessmentRequest;
 import org.hrdroom.hrdroombackend.model.response.*;
 import org.hrdroom.hrdroombackend.repository.*;
 import org.hrdroom.hrdroombackend.service.AssessmentService;
+import org.hrdroom.hrdroombackend.utils.S3Utils;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
+import org.springframework.cglib.core.Local;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -33,18 +39,21 @@ public class AssessmentServiceImpl implements AssessmentService {
     private final AssessmentAssignRepository assessmentAssignRepository;
     private final SubjectRepository subjectRepository;
     private final UserRepository userRepository;
+    private final AssessmentResourceRepository assessmentResourceRepository;
     private final AssessmentMapper assessmentMapper;
     private final UserAuthenticated userAuthenticated;
     private final UserMapper userMapper;
     private final SubjectMapper subjectMapper;
+    private final S3Utils s3Utils;
 
     private final UUID MOCKUP_CLASSROOM_ID = UUID.fromString("3fa85f64-5717-4562-b3fc-2c963f66afa6");
-    private final SubmissionMapper submissionMapper;
     private final SubmissionRepository submissionRepository;
     private final SubmissionResourceRepository submissionResourceRepository;
+    private final WorkSessionRepository workSessionRepository;
 
+    @Transactional
     @Override
-    public AssessmentResponse createAssessment(AssessmentRequest request) {
+    public AssessmentResponse createAssessment(AssessmentRequest request,List<MultipartFile> files) {
         
         Subject subject = subjectRepository.findById(request.getSubjectId());
 
@@ -55,11 +64,63 @@ public class AssessmentServiceImpl implements AssessmentService {
         User currentUser = userMapper.toUser(userAuthenticated.getCurrentUser());
         Assessment assessment = assessmentMapper.toEntity(request);
         assessment.setUserId(currentUser.getUserId());
-        assessment.setStatus(AssessmentStatus.IN_PROGRESS);
+
+        if(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
+                .isBefore(LocalDateTime.now())) {
+            throw new BadRequestException("Due date must be after current date");
+        }
+
+        if(LocalDateTime.ofInstant(request.getStartAt(), ZoneId.systemDefault())
+                .isAfter(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
+        )){
+            throw new BadRequestException("Due date must be after start date");
+        }
+
+        if(LocalDateTime.ofInstant(request.getStartAt(), ZoneId.systemDefault())
+                .isAfter(LocalDateTime.now())) {
+            assessment.setStatus(AssessmentStatus.SCHEDULED);
+        }else{
+            assessment.setStatus(AssessmentStatus.IN_PROGRESS);
+        }
+
         assessment.setCreatedTimeZone(currentUser.getTimeZone() == null ? "Asia/Phnom_Penh" : currentUser.getTimeZone());
 
         Assessment inserted = assessmentRepository.insert(assessment);
-        return assessmentMapper.toResponse(inserted);
+
+        if (files != null && !files.isEmpty()) {
+           files.forEach(file -> {
+               FileMetaData fileMetaData = s3Utils.uploadFile(StorageFolder.ASSESSMENTS, file);
+
+               AssessmentResource resource = AssessmentResource.builder()
+                       .fileName(fileMetaData.getFileName())
+                       .resourceUrl(fileMetaData.getResourceUrl())
+                       .mimeType(fileMetaData.getMimeType())
+                       .fileSize(fileMetaData.getFileSize())
+                       .resourceType(ResourceType.FILE)
+                       .assessmentId(inserted.getAssessmentId())
+                       .build();
+
+               assessmentResourceRepository.insert(resource);
+           });
+        }
+
+        if (request.getResourceLink() != null && !request.getResourceLink().isEmpty()) {
+           request.getResourceLink().forEach(link -> {
+               AssessmentResource resource = AssessmentResource.builder()
+                       .fileName("Resource Link")
+                       .resourceUrl(link)
+                       .mimeType("text/plain")
+                       .fileSize(null)
+                       .resourceType(ResourceType.LINK)
+                       .assessmentId(inserted.getAssessmentId())
+                       .build();
+               assessmentResourceRepository.insert(resource);
+           });
+        }
+
+        AssessmentResponse response = assessmentMapper.toResponse(inserted);
+        response.setResources(assessmentResourceRepository.findByAssessmentId(inserted.getAssessmentId()));
+        return response;
     }
 
     @Override
@@ -74,8 +135,9 @@ public class AssessmentServiceImpl implements AssessmentService {
         }
 
         AssessmentResponse response = assessmentMapper.toResponse(assessment);
+        response.setResources(assessmentResourceRepository.findByAssessmentId(assessmentId));
 
-        User assignedBy = userRepository.findUserByInternalId(assessment.getUserId());
+        User assignedBy = userRepository.findUserById(assessment.getUserId());
 
         AssignedByResponse assignedByResponse = AssignedByResponse.builder()
                 .userId(assignedBy.getUserId())
@@ -83,6 +145,48 @@ public class AssessmentServiceImpl implements AssessmentService {
                 .build();
 
         response.setAssignedBy(assignedByResponse);
+
+        List<WorkSession> sessions = workSessionRepository.findByUserIdAndAssessmentId(currentUser.getUserId(), assessmentId);
+        
+        long totalMinutes = 0;
+        long todayMinutes = 0;
+        LocalDate today = LocalDate.now();
+
+        for (WorkSession session : sessions) {
+            long duration = Duration.between(session.getStartedAt(), session.getEndedAt()).toMinutes();
+            totalMinutes += duration;
+            
+            LocalDate sessionDate = session.getStartedAt().atZone(ZoneId.systemDefault()).toLocalDate();
+            if (sessionDate.equals(today)) {
+                todayMinutes += duration;
+            }
+        }
+
+        response.setTotalTimeSpentMinutes(totalMinutes);
+        response.setTimeSpentTodayMinutes(todayMinutes);
+        
+        long requiredMinutes = assessment.getRequiredDailyMinutes() != null ? assessment.getRequiredDailyMinutes() : 0;
+        response.setRemainingDailyMinutes(Math.max(0, requiredMinutes - todayMinutes));
+        
+        response.setWorkSessions(sessions.stream().map(session -> WorkSessionResponse.builder()
+                .workSessionId(session.getWorkSessionId())
+                .startedAt(session.getStartedAt())
+                .endedAt(session.getEndedAt())
+                .userId(session.getUserId())
+                .assessmentId(session.getAssessmentId())
+                .durationMinutes(Duration.between(session.getStartedAt(), session.getEndedAt()).toMinutes())
+                .status("Completed")
+                .build()).toList());
+
+        if (currentUser.getRole().equals(UserRole.STUDENT.getValue())) {
+            List<Submission> submissions = submissionRepository.findCurrentUserByAssessmentId(currentUser.getUserId(), assessmentId);
+
+            if (!submissions.isEmpty()) {
+                response.setCurrentSubmissionStatus(submissions.get(0).getStatus().name());
+            } else {
+                response.setCurrentSubmissionStatus("ASSIGNED");
+            }
+        }
 
         if (!currentUser.getRole().equals(UserRole.STUDENT.getValue())) {
             List<Submission> submissions = submissionRepository.findByAssessmentId(assessmentId);
@@ -109,26 +213,47 @@ public class AssessmentServiceImpl implements AssessmentService {
 
     @Override
     public List<AssessmentResponse> getMyAssessments() {
-        User currentUser = userMapper.toUser(userAuthenticated.getCurrentUser());
-        List<Assessment> assessments = assessmentRepository.findByUserId(currentUser.getUserId());
+        UserResponse currentUser = userAuthenticated.getCurrentUser();
+        List<Assessment> assessments;
+
+        if (currentUser.getRole().equals(UserRole.TEACHER.getValue())) {
+            assessments = assessmentRepository.findByUserId(currentUser.getUserId());
+        } else {
+            assessments = assessmentRepository.findByClassroomId(MOCKUP_CLASSROOM_ID);
+            assessments = assessments.stream().filter(assessment
+                            -> assessment.getStatus() == AssessmentStatus.IN_PROGRESS).toList();
+        }
+
         return assessments.stream().map(assessment -> {
             AssessmentResponse response = assessmentMapper.toResponse(assessment);
 
-            User assignedBy = userRepository.findUserByInternalId(assessment.getUserId());
+            User assignedBy = userRepository.findUserById(assessment.getUserId());
+            if (assignedBy != null) {
+                AssignedByResponse assignedByResponse = AssignedByResponse.builder()
+                        .userId(assignedBy.getUserId())
+                        .fullName(assignedBy.getFullName())
+                        .build();
+                response.setAssignedBy(assignedByResponse);
+            }
 
-            AssignedByResponse assignedByResponse = AssignedByResponse.builder()
-                    .userId(assignedBy.getUserId())
-                    .fullName(assignedBy.getFullName())
-                    .build();
+            response.setResources(assessmentResourceRepository.findByAssessmentId(assessment.getAssessmentId()));
 
-            response.setAssignedBy(assignedByResponse);
+            if (currentUser.getRole().equals(UserRole.STUDENT.getValue())) {
+                List<Submission> submissions = submissionRepository.findCurrentUserByAssessmentId(currentUser.getUserId(), assessment.getAssessmentId());
+                if (!submissions.isEmpty()) {
+                    response.setCurrentSubmissionStatus(submissions.get(0).getStatus().name());
+                } else {
+                    response.setCurrentSubmissionStatus("ASSIGNED");
+                }
+            }
 
             return response;
         }).toList();
     }
 
+    @Transactional
     @Override
-    public AssessmentResponse updateAssessment(UUID assessmentId, AssessmentRequest request) {
+    public AssessmentResponse updateAssessment(UUID assessmentId, AssessmentRequest request, List<MultipartFile> files) {
         Assessment existingAssessment = assessmentRepository.findById(assessmentId);
         if (existingAssessment == null) {
             throw new ResourceNotFoundException("Assessment not found with id: " + assessmentId);
@@ -152,12 +277,41 @@ public class AssessmentServiceImpl implements AssessmentService {
         updateData.setCreatedTimeZone(existingAssessment.getCreatedTimeZone());
 
         assessmentRepository.update(updateData);
+
+        if (files != null && !files.isEmpty()) {
+            files.forEach(file -> {
+                FileMetaData fileMetaData = s3Utils.uploadFile(StorageFolder.ASSESSMENTS, file);
+                AssessmentResource resource = AssessmentResource.builder()
+                        .fileName(fileMetaData.getFileName())
+                        .resourceUrl(fileMetaData.getResourceUrl())
+                        .mimeType(fileMetaData.getMimeType())
+                        .fileSize(fileMetaData.getFileSize())
+                        .resourceType(ResourceType.FILE)
+                        .assessmentId(assessmentId)
+                        .build();
+                assessmentResourceRepository.insert(resource);
+            });
+        }
+
+        if (request.getResourceLink() != null && !request.getResourceLink().isEmpty()) {
+             request.getResourceLink().forEach(link -> {
+                 AssessmentResource resource = AssessmentResource.builder()
+                         .fileName("Resource Link")
+                         .resourceUrl(link)
+                         .mimeType("text/plain")
+                         .fileSize(null)
+                         .resourceType(ResourceType.LINK)
+                         .assessmentId(assessmentId)
+                         .build();
+                 assessmentResourceRepository.insert(resource);
+             });
+        }
         
         AssessmentResponse response = assessmentMapper.toResponse(updateData);
         response.setSubject(subjectMapper.toResponse(subject));
+        response.setResources(assessmentResourceRepository.findByAssessmentId(assessmentId));
 
-
-        User assignedBy = userRepository.findUserByInternalId(assessmentId);
+        User assignedBy = userRepository.findUserById(existingAssessment.getUserId());
 
         AssignedByResponse assignedByResponse = AssignedByResponse.builder()
                 .userId(assignedBy.getUserId())
@@ -196,9 +350,11 @@ public class AssessmentServiceImpl implements AssessmentService {
             throw new ForbiddenAccessException("You do not have permission to assign this assessment");
         }
 
-        if (assessmentAssignRepository.existsByClassroomIdAndAssessmentId(request.getClassroomId(), request.getAssessmentId())) {
-            throw new ConflictException("Assessment is already assigned to this classroom");
-        }
+        request.getClassroomId().stream().forEach(classroomId -> {
+            if (assessmentAssignRepository.existsByClassroomIdAndAssessmentId(classroomId, request.getAssessmentId())) {
+                throw new ConflictException("Assessment is already assigned to this classroom");
+            }
+        });
 
         if(!request.getClassroomId().equals(MOCKUP_CLASSROOM_ID)){
             throw new ResourceNotFoundException("Classroom not found with id: " + request.getClassroomId());
@@ -244,11 +400,17 @@ public class AssessmentServiceImpl implements AssessmentService {
     }
 
     @Override
-    public List<AssessmentResponse> getAllAssessments(Integer page, Integer size, AssessmentSortBy sortBy) {
+    public List<AssessmentResponse> getAllAssessments(Integer page, Integer size, AssessmentSortBy sortBy, 
+                                                      AssessmentStatus status, AssessmentType type, UUID subjectId) {
 
         if(page < 1) page = 1;
         if(size < 1) size = 10;
+        if(sortBy == null) sortBy = AssessmentSortBy.CREATED_DATE;
 
-        return assessmentMapper.toResponseList(assessmentRepository.findAll((page - 1) * size, size, sortBy));
+        String statusStr = status != null ? status.name() : null;
+        String typeStr = type != null ? type.name() : null;
+
+        List<Assessment> assessments = assessmentRepository.findAll((page - 1) * size, size, sortBy.getValue(), statusStr, typeStr, subjectId);
+        return assessmentMapper.toResponseList(assessments);
     }
 }

@@ -1,6 +1,8 @@
 package org.hrdroom.hrdroombackend.utils;
 
 import lombok.RequiredArgsConstructor;
+import org.hrdroom.hrdroombackend.service.AcademicYearService;
+import org.springframework.context.annotation.Lazy;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.exception.UnAuthorizedAccessException;
 import org.hrdroom.hrdroombackend.mapper.AcademicYearMapper;
@@ -36,35 +38,33 @@ public class UserAuthenticated {
         }
 
         UUID userId = userResponseJwtConverter.extractUserId(token);
-        UserResponse user = userMapper.toUserResponse(userRepository.findUserById(userId));
 
-        if (user == null) {
-            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-            if (authentication != null && authentication.getPrincipal() instanceof Jwt jwt) {
-                user = userResponseJwtConverter.convert(jwt);
-            }
-        }
+        User user = userRepository.findByKeycloakUserId(userId);
+        UserResponse userResponse = userMapper.toUserResponse(user);
 
-        if (user == null) {
+        if (userResponse == null) {
             throw new ResourceNotFoundException("User not found");
         }
 
-        if(user.getActiveAcademicYearId() == null){
+        if(userResponse.getActiveAcademicYearId() == null || userResponse.getActiveAcademicYearId().getName() == null
+                || userResponse.getActiveAcademicYearId().getGeneration() == null){
             try {
                 AcademicYear academicYear = userResponseJwtConverter.extractAcademicYear(token);
                 if (academicYear != null) {
-                    user.setActiveAcademicYearId(academicYearMapper.ToActiveAcademicYearResponse(academicYear));
+
+                    if(academicYear.getName() == null) academicYear.setName("14-Gen");
+                    if(academicYear.getGeneration() == null) academicYear.setGeneration(14L);
+
+                    userResponse.setActiveAcademicYearId(academicYearMapper.ToActiveAcademicYearResponse(academicYear));
                 }
             } catch (Exception e) {}
         }
 
-        if(user.getRole() != null) {
-            if(user.getRole().length() > 30){
-                user.setRole(roleRepository.findRoleNameById(UUID.fromString(user.getRole())));
-            }
+        if(user.getRoleId() != null) {
+            userResponse.setRole(roleRepository.findRoleNameById(user.getRoleId()));
         }
 
-        return user;
+        return userResponse;
     }
 
     public String getUserToken(){
@@ -73,5 +73,13 @@ public class UserAuthenticated {
             return jwt.getTokenValue();
         }
         return null;
+    }
+
+    public UUID getKeycloakUserId() {
+        String token = getUserToken();
+        if (token == null) {
+            throw new UnAuthorizedAccessException("Authentication token not found");
+        }
+        return userResponseJwtConverter.extractUserId(token);
     }
 }

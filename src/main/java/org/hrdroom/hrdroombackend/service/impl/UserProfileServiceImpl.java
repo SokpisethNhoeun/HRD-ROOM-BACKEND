@@ -1,14 +1,20 @@
 package org.hrdroom.hrdroombackend.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import org.hrdroom.hrdroombackend.service.AcademicYearService;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
+import org.hrdroom.hrdroombackend.mapper.AcademicYearMapper;
 import org.hrdroom.hrdroombackend.mapper.UserMapper;
+import org.hrdroom.hrdroombackend.model.entity.AcademicYear;
 import org.hrdroom.hrdroombackend.model.entity.FileMetaData;
+import org.hrdroom.hrdroombackend.model.entity.User;
 import org.hrdroom.hrdroombackend.model.enumeration.StorageFolder;
 import org.hrdroom.hrdroombackend.model.request.UserProfileUpdateRequest;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
+import org.hrdroom.hrdroombackend.repository.RoleRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
+import org.hrdroom.hrdroombackend.service.AuthService;
 import org.hrdroom.hrdroombackend.service.UserProfileService;
 import org.hrdroom.hrdroombackend.utils.S3Utils;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
@@ -18,10 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +36,10 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final Keycloak adminClient;
     private final KeycloakConfig keycloakConfig;
     private final S3Utils s3Utils;
+    private final RoleRepository roleRepository;
+    private final AcademicYearService academicYearService;
+    private final AuthService authService;
+    private final AcademicYearMapper academicYearMapper;
 
     @Override
     public UserResponse getCurrentUserProfile() {
@@ -42,25 +49,45 @@ public class UserProfileServiceImpl implements UserProfileService {
     @Override
     public UserResponse getUserById(UUID userId) {
 
-        UserResponse user = userMapper.toUserResponse(userRepository.findUserById(userId));
+        User user = userRepository.findUserById(userId);
 
         if (user == null) {
             throw new ResourceNotFoundException("User not found");
         }
 
-        return user;
+        UserResponse userResponse = userMapper.toUserResponse(user);
+
+        if(userResponse.getRole() == null) {
+            userResponse.setRole(roleRepository.findRoleNameById(user.getRoleId()));
+        }
+
+        if(userResponse.getActiveAcademicYearId().getName() == null || userResponse.getActiveAcademicYearId().getGeneration() == null) {
+
+            AcademicYear academicYear = academicYearService.getActiveAcademicYear();
+            userResponse.setActiveAcademicYearId(academicYearMapper.ToActiveAcademicYearResponse(academicYear));
+        }
+
+        return userResponse;
     }
 
     @Transactional
     @Override
     public void updateUserProfile(UserProfileUpdateRequest userRequest) {
-        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        UUID keycloakUserId = userAuthenticated.getKeycloakUserId();
 
-        // 1. Update Keycloak
+        User existingUser = userRepository.findByKeycloakUserId(keycloakUserId);
+        if (existingUser == null) {
+            throw new ResourceNotFoundException("User not found in database");
+        }
+
         UserRepresentation kcUser = adminClient.realm(keycloakConfig.getRealm())
                 .users()
-                .get(userId.toString())
+                .get(keycloakUserId.toString())
                 .toRepresentation();
+
+        if (kcUser == null) {
+            throw new ResourceNotFoundException("User not found in Keycloak");
+        }
 
         kcUser.setFirstName(userRequest.getFirstName());
         kcUser.setLastName(userRequest.getLastName());
@@ -69,33 +96,55 @@ public class UserProfileServiceImpl implements UserProfileService {
         if (attributes == null) {
             attributes = new HashMap<>();
         }
+
+        // Only update profileImageUrl if provided, otherwise preserve existing
+        String finalProfileImageUrl = (userRequest.getProfileImageUrl() != null && !userRequest.getProfileImageUrl().isBlank())
+                ? userRequest.getProfileImageUrl()
+                : existingUser.getProfileImage();
+
         attributes.put("gender", List.of(userRequest.getGender().toLowerCase()));
         attributes.put("birthdate", List.of(userRequest.getBirthdate().toString()));
         attributes.put("address", List.of(userRequest.getAddress() != null ? userRequest.getAddress() : ""));
-        attributes.put("profile_image", List.of(userRequest.getProfileImageUrl() != null ? userRequest.getProfileImageUrl() : ""));
+        attributes.put("profileImageUrl", List.of(finalProfileImageUrl != null ? finalProfileImageUrl : ""));
         kcUser.setAttributes(attributes);
 
-        adminClient.realm(keycloakConfig.getRealm()).users().get(userId.toString()).update(kcUser);
+        adminClient.realm(keycloakConfig.getRealm()).users().get(keycloakUserId.toString()).update(kcUser);
 
         UserProfileUpdateRequest userUpdate = UserProfileUpdateRequest.builder()
                 .firstName(userRequest.getFirstName())
                 .lastName(userRequest.getLastName())
                 .gender(userRequest.getGender())
                 .address(userRequest.getAddress())
-                .profileImageUrl(userRequest.getProfileImageUrl())
+                .profileImageUrl(finalProfileImageUrl)
                 .birthdate(userRequest.getBirthdate())
                 .build();
 
-        userRepository.updateUserById(userId, userUpdate);
+        userRepository.updateUserById(keycloakUserId, userUpdate);
     }
 
+    @Transactional
     @Override
     public FileMetaData uploadProfileImage(MultipartFile file) {
 
         FileMetaData fileMetaData = s3Utils.uploadFile(StorageFolder.PROFILES, file);
-        UUID currentUserId = userAuthenticated.getCurrentUser().getUserId();
+        UUID keycloakUserId = userAuthenticated.getKeycloakUserId();
 
-        userRepository.updateUserProfileImage(currentUserId, fileMetaData.getResourceUrl());
+        userRepository.updateUserProfileImage(keycloakUserId, fileMetaData.getResourceUrl());
+
+        UserRepresentation kcUser = adminClient.realm(keycloakConfig.getRealm())
+                .users()
+                .get(keycloakUserId.toString())
+                .toRepresentation();
+
+        if (kcUser != null) {
+            Map<String, List<String>> attributes = kcUser.getAttributes();
+            if (attributes == null) {
+                attributes = new HashMap<>();
+            }
+            attributes.put("profileImageUrl", List.of(fileMetaData.getResourceUrl()));
+            kcUser.setAttributes(attributes);
+            adminClient.realm(keycloakConfig.getRealm()).users().get(keycloakUserId.toString()).update(kcUser);
+        }
 
         return fileMetaData;
     }

@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 import org.hrdroom.hrdroombackend.model.enumeration.AssessmentType;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -25,4 +26,5 @@ public class AssessmentRequest {
     private Boolean allowLateSubmissions;
     private String createdTimeZone;
     private UUID subjectId;
+    private List<String> resourceLink;
 }

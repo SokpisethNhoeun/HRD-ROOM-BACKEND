@@ -1,6 +1,7 @@
 package org.hrdroom.hrdroombackend.service;
 
 import org.hrdroom.hrdroombackend.model.enumeration.SubmissionStatus;
+import org.hrdroom.hrdroombackend.model.request.GradeRequest;
 import org.hrdroom.hrdroombackend.model.request.SubmissionRequest;
 import org.hrdroom.hrdroombackend.model.response.SubmissionResponse;
 import org.springframework.web.multipart.MultipartFile;
@@ -18,4 +19,6 @@ public interface SubmissionService {
     void deleteSubmission(UUID id);
     void updateSubmission(UUID id, SubmissionRequest submissionRequest);
     void updateSubmissionStatus(UUID id, SubmissionStatus status);
+
+    void gradeSubmission(GradeRequest gradeRequest);
 }

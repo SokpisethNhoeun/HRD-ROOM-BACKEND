@@ -117,7 +117,7 @@ public class GlobalException {
             HttpClientErrorException e,
             HttpServletRequest request
     ) {
-        if (e.getStatusCode() == HttpStatus.UNAUTHORIZED) {
+        if (e.getStatusCode() == HttpStatus.UNAUTHORIZED || e.getStatusCode() == HttpStatus.BAD_REQUEST) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.<Void>builder()
                             .message("Invalid email or password")

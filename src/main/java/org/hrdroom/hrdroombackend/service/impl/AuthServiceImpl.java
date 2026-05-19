@@ -3,8 +3,7 @@ package org.hrdroom.hrdroombackend.service.impl;
 import jakarta.ws.rs.core.Response;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.hrdroom.hrdroombackend.client.AcademicYearClient;
-import org.hrdroom.hrdroombackend.config.AdminUserConfig;
+import org.hrdroom.hrdroombackend.service.AcademicYearService;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
 import org.hrdroom.hrdroombackend.exception.*;
 import org.hrdroom.hrdroombackend.mapper.LoginResponseMapper;
@@ -12,7 +11,6 @@ import org.hrdroom.hrdroombackend.mapper.UserMapper;
 import org.hrdroom.hrdroombackend.model.entity.AcademicYear;
 import org.hrdroom.hrdroombackend.model.request.auth.*;
 import org.hrdroom.hrdroombackend.model.response.ActiveAcademicYearResponse;
-import org.hrdroom.hrdroombackend.model.response.ExternalApiResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.model.enumeration.OTP_ACTION;
 import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
@@ -55,8 +53,7 @@ public class AuthServiceImpl implements AuthService {
     private final RedisTemplate<String, String> redisTemplate;
     private final UserAuthenticated authenticatedUser;
     private final UserResponseJwtConverter userResponseJwtConverter;
-    private final AdminUserConfig adminUserConfig;
-    private final AcademicYearClient academicYearClient;
+    private final AcademicYearService academicYearService;
     private final LoginResponseMapper loginResponseMapper;
     private final UserMapper userMapper;
 
@@ -387,33 +384,19 @@ public class AuthServiceImpl implements AuthService {
 
         BirthdateValidator.validate(birthDate, 18, 65);
 
-        LoginRequest loginRequest = LoginRequest.builder()
-                .email(adminUserConfig.getUsername())
-                .password(adminUserConfig.getPassword())
-                .build();
+        AcademicYear activeAcademicYear =
+                academicYearService.getActiveAcademicYear();
 
-        ResponseEntity<KeycloakTokenResponse> adminResponse = loginHelper(loginRequest).toEntity(KeycloakTokenResponse.class);
-
-        if(adminResponse.getStatusCode().is4xxClientError()){
-            log.error("In register : something went wrong when login to admin account!");
-            throw new BadRequestException("Something went wrong with register!");
-        }
-
-        KeycloakTokenResponse loginResponse = adminResponse.getBody();
-
-        ExternalApiResponse<AcademicYear> activeAcademicYearResponse =
-                academicYearClient.getActiveAcademicYear("Bearer " + loginResponse.getAccessToken());
-
-        if(!activeAcademicYearResponse.getSuccess()){
+        if(activeAcademicYear == null){
             log.error("In register : something went wrong when request active academic year!");
             throw new BadRequestException("Something went wrong with register!");
         }
 
         Map<String, List<String>> attributes = new HashMap<>();
 
-        Long generation = activeAcademicYearResponse.getData().getGeneration();
-        UUID genUUID = activeAcademicYearResponse.getData().getAcademicYearId();
-        String genName = activeAcademicYearResponse.getData().getName();
+        Long generation = activeAcademicYear.getGeneration();
+        UUID genUUID = activeAcademicYear.getAcademicYearId();
+        String genName = activeAcademicYear.getName();
 
         attributes.put("generation", List.of(String.valueOf(generation)));
         attributes.put("activeAcademicYearId", List.of(genUUID.toString()));
