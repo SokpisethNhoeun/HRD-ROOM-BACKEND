@@ -36,4 +36,5 @@ public class AssessmentResponse {
     private Long remainingDailyMinutes;
     private List<WorkSessionResponse> workSessions;
     private String currentSubmissionStatus;
+    private UUID meetingId;
 }

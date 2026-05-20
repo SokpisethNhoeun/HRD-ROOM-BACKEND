@@ -31,6 +31,7 @@ public class User {
     private Instant updatedAt;
     private UUID roleId;
     private UUID academicYearId;
+    private UUID classroomId;
 
     public String getFullName() {
         return firstName + " " + lastName;

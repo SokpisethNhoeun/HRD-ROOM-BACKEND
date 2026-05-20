@@ -16,6 +16,7 @@ import java.util.UUID;
 public class ChatMessageResponse {
     private UUID chatMessageId;
     private String content;
+    private UUID senderUserId;
     private String senderUsername;
     private String senderFirstName;
     private String senderLastName;

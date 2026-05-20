@@ -10,6 +10,7 @@ import org.hrdroom.hrdroombackend.utils.ValidationUtils;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Data
 @AllArgsConstructor
@@ -51,4 +52,7 @@ public class RegisterRequest {
     @NotNull(message = "gender" + ValidationUtils.Messages.IS_REQUIRED)
     @Pattern(regexp = ValidationUtils.Regex.GENDER, message = "gender" + ValidationUtils.Messages.FORMAT_IS_INVALID)
     private String gender;
+
+    @NotNull(message = "classroomId" + ValidationUtils.Messages.IS_REQUIRED)
+    private UUID classroomId;
 }
