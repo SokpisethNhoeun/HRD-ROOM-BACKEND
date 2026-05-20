@@ -36,7 +36,7 @@ jobs:
           EOM
 
           curl -sS -X POST "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" \
-            -d "chat_id=1003832791054" \
+            -d "chat_id=-1003832791054" \
             -d "message_thread_id=2456" \
             -d "parse_mode=HTML" \
             --data-urlencode "text=$TEXT"
