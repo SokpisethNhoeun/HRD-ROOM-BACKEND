@@ -1,6 +1,7 @@
 package org.hrdroom.hrdroombackend.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import org.hrdroom.hrdroombackend.mapper.ClassroomMapper;
 import org.hrdroom.hrdroombackend.service.AcademicYearService;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
@@ -15,6 +16,7 @@ import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.repository.RoleRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.AuthService;
+import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.service.UserProfileService;
 import org.hrdroom.hrdroombackend.utils.S3Utils;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
@@ -38,12 +40,13 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final S3Utils s3Utils;
     private final RoleRepository roleRepository;
     private final AcademicYearService academicYearService;
-    private final AuthService authService;
     private final AcademicYearMapper academicYearMapper;
+    private final ClassroomService classroomService;
+    private final ClassroomMapper classroomMapper;
 
     @Override
     public UserResponse getCurrentUserProfile() {
-        return userAuthenticated.getCurrentUser();
+        return getUserById(userAuthenticated.getCurrentUser().getUserId());
     }
 
     @Override
@@ -65,6 +68,8 @@ public class UserProfileServiceImpl implements UserProfileService {
 
             AcademicYear academicYear = academicYearService.getActiveAcademicYear();
             userResponse.setActiveAcademicYearId(academicYearMapper.ToActiveAcademicYearResponse(academicYear));
+            userResponse.setClassroom(classroomMapper.toClassroomProfileResponse(classroomService.getClassroomById(user.getClassroomId())));
+
         }
 
         return userResponse;
@@ -97,7 +102,6 @@ public class UserProfileServiceImpl implements UserProfileService {
             attributes = new HashMap<>();
         }
 
-        // Only update profileImageUrl if provided, otherwise preserve existing
         String finalProfileImageUrl = (userRequest.getProfileImageUrl() != null && !userRequest.getProfileImageUrl().isBlank())
                 ? userRequest.getProfileImageUrl()
                 : existingUser.getProfileImage();
