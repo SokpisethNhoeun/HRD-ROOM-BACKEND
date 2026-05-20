@@ -2,7 +2,9 @@ package org.hrdroom.hrdroombackend.repository;
 
 import org.apache.ibatis.annotations.*;
 import org.hrdroom.hrdroombackend.model.entity.Submission;
+import org.hrdroom.hrdroombackend.model.response.StudentScoreRow;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,6 +33,35 @@ public interface SubmissionRepository {
     @ResultMap("submissionMapper")
     @Select("SELECT * FROM submissions WHERE assessment_id = #{assessmentId} AND user_id = #{userId}")
     List<Submission> findCurrentUserByAssessmentId(UUID userId, UUID assessmentId);
+
+    @Results(id = "studentScoreRowMap", value = {
+            @Result(property = "userId", column = "user_id"),
+            @Result(property = "assessmentId", column = "assessment_id"),
+            @Result(property = "submissionId", column = "submission_id"),
+            @Result(property = "status", column = "status"),
+            @Result(property = "submittedAt", column = "submitted_at"),
+            @Result(property = "score", column = "score")
+    })
+    @Select("""
+        SELECT s.user_id, s.assessment_id, s.submission_id, s.status, s.submitted_at, g.score
+        FROM submissions s
+        LEFT JOIN grades g ON g.submission_id = s.submission_id
+        WHERE s.assessment_id = #{assessmentId}
+    """)
+    List<StudentScoreRow> findScoresByAssessmentId(UUID assessmentId);
+
+    @ResultMap("studentScoreRowMap")
+    @Select("""
+        SELECT s.user_id, s.assessment_id, s.submission_id, s.status, s.submitted_at, g.score
+        FROM submissions s
+        LEFT JOIN grades g ON g.submission_id = s.submission_id
+        WHERE s.assessment_id = #{assessmentId}
+          AND s.submitted_at >= #{startAt}
+          AND s.submitted_at <= #{endAt}
+    """)
+    List<StudentScoreRow> findScoresByAssessmentIdInRange(@Param("assessmentId") UUID assessmentId,
+                                                          @Param("startAt") Instant startAt,
+                                                          @Param("endAt") Instant endAt);
 
     @Update("""
         UPDATE submissions SET
