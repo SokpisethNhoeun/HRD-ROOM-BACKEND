@@ -27,12 +27,16 @@ jobs:
           TIME_STR=$(TZ="Asia/Phnom_Penh" date +"%l:%M %p" | sed 's/^ //')
 
           read -r -d '' TEXT << EOM || true
-          Hello team, the "$BRANCH" branch is now updated.
-          Repository: $GITHUB_REPOSITORY.
-          Author: $AUTHOR.
-          At $TIME_STR.
-          Commit Message: $COMMIT_MSG
-          Note: Don't forget to pull your $BRANCH branch. Thank you.
+          Hello team, the branch <code>$BRANCH</code> has been updated.
+          
+          <b>Repository:</b> $GITHUB_REPOSITORY
+          <b>Author:</b> <i>$AUTHOR</i>
+          <b>Time:</b> $TIME_STR (Phnom Penh)
+          
+          <b>Commit Message:</b>
+          <code>$COMMIT_MSG</code>
+        
+          <i>Note: Don't forget to pull your <code>$BRANCH</code> branch. Thank you!</i>
           EOM
 
           curl -sS -X POST "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" \
