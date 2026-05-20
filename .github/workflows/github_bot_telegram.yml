@@ -24,7 +24,7 @@ jobs:
           BRANCH=$(escape_html "$GH_BRANCH")
           COMMIT_MSG=$(escape_html "$GH_COMMIT")
 
-          TIME_STR=$(date +"%l:%M %p" | sed 's/^ //')
+          TIME_STR=$(TZ="Asia/Phnom_Penh" date +"%l:%M %p" | sed 's/^ //')
 
           read -r -d '' TEXT << EOM || true
           Hello team, the "$BRANCH" branch is now updated.
