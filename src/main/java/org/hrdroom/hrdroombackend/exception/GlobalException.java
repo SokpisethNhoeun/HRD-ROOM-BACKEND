@@ -1,6 +1,7 @@
 package org.hrdroom.hrdroombackend.exception;
 
 import com.fasterxml.jackson.core.JsonParseException;
+import feign.FeignException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -379,6 +380,36 @@ public class GlobalException {
                         .errors(errorDetails)
                         .path(request.getRequestURI())
                         .build());
+    }
+
+    @ExceptionHandler(FeignException.NotFound.class)
+    public ResponseEntity<ApiResponse<Void>> handleFeignNotFound(
+            FeignException.NotFound e,
+            HttpServletRequest request
+    ) {
+        log.warn("External resource not found via Feign: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.error("Requested external resource was not found", HttpStatus.NOT_FOUND, request));
+    }
+
+    @ExceptionHandler(FeignException.class)
+    public ResponseEntity<ApiResponse<Void>> handleFeignException(
+            FeignException e,
+            HttpServletRequest request
+    ) {
+        log.error("Feign call failed with status {}: {}", e.status(), e.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(ApiResponse.error("External service is temporarily unavailable", HttpStatus.BAD_GATEWAY, request));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleUncaughtException(
+            Exception e,
+            HttpServletRequest request
+    ) {
+        log.error("Unhandled exception", e);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.error("Something went wrong", HttpStatus.INTERNAL_SERVER_ERROR, request));
     }
 
     private ResponseEntity<ApiResponse<Object>> buildValidationErrorResponse(
