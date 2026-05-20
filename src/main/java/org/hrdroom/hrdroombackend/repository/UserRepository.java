@@ -49,8 +49,8 @@ public interface UserRepository {
     User findByEmail(String email);
 
     @Insert("""
-    INSERT INTO users (keycloak_user_id, username, first_name, last_name, email, gender, dob, address, profile_image, is_verified, role_id, time_zone, last_login_at, academic_year_id)
-    VALUES (#{keycloakUserId}, #{username}, #{firstName}, #{lastName}, #{email}, UPPER(#{gender})::gender_enum, #{birthdate}, #{address}, #{profileImage}, #{isVerified}, #{roleId}, #{timeZone}, CURRENT_TIMESTAMP, #{academicYearId})
+    INSERT INTO users (keycloak_user_id, username, first_name, last_name, email, gender, dob, address, profile_image, is_verified, role_id, time_zone, last_login_at, academic_year_id,classroom_id)
+    VALUES (#{keycloakUserId}, #{username}, #{firstName}, #{lastName}, #{email}, UPPER(#{gender})::gender_enum, #{birthdate}, #{address}, #{profileImage}, #{isVerified}, #{roleId}, #{timeZone}, CURRENT_TIMESTAMP, #{academicYearId}, #{classroomId})
     """)
     @Options(useGeneratedKeys = true, keyProperty = "userId")
     void insertUser(User user);
@@ -69,7 +69,8 @@ public interface UserRepository {
         role_id = #{roleId},
         time_zone = #{timeZone},
         academic_year_id = #{academicYearId},
-        updated_at = CURRENT_TIMESTAMP
+        updated_at = CURRENT_TIMESTAMP,
+        classroom_id = #{classroomId}
     WHERE email = #{email}
     """)
     void updateUserByEmail(User user);

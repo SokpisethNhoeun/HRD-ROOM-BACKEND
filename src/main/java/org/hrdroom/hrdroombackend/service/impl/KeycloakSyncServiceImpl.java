@@ -4,16 +4,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
 import org.hrdroom.hrdroombackend.mapper.UserMapper;
-import org.hrdroom.hrdroombackend.model.entity.AcademicYear;
 import org.hrdroom.hrdroombackend.model.entity.User;
-import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
-import org.hrdroom.hrdroombackend.model.response.keycloak.KeycloakUserInfoResponse;
 import org.hrdroom.hrdroombackend.repository.RoleRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.KeycloakSyncService;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,11 +31,17 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
     private final UserMapper userMapper;
     private final RoleRepository roleRepository;
 
+    private KeycloakSyncService self;
+
+    @Autowired
+    public void setSelf(@Lazy KeycloakSyncService self) {
+        this.self = self;
+    }
+
     /**
      * Synchronizes all users from Keycloak to the local database.
      */
     @Override
-    @Transactional
     public void syncAllUsers() {
         log.info("Starting Keycloak user synchronization...");
 
@@ -46,7 +51,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
 
         for (UserRepresentation kcUser : keycloakUsers) {
             try {
-                syncUser(kcUser);
+                self.syncUser(kcUser);
             } catch (Exception e) {
                 log.error("Failed to sync user: {} ({})", kcUser.getUsername(), kcUser.getEmail(), e);
             }
@@ -59,7 +64,6 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
      * Synchronizes a single user from Keycloak to the local database.
      */
     @Override
-    @Transactional
     public void syncUserByUserId(String userId) {
         log.info("Syncing user with ID: {}", userId);
         try {
@@ -69,7 +73,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
                     .toRepresentation();
 
             if (kcUser != null) {
-                syncUser(kcUser);
+                self.syncUser(kcUser);
                 log.info("Successfully synced user: {}", kcUser.getEmail());
             }
         } catch (Exception e) {
@@ -78,6 +82,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
     }
 
     @Override
+    @Transactional
     public void syncUser(UserRepresentation kcUser) {
         UUID keycloakUserId = UUID.fromString(kcUser.getId());
         User existingUser = userRepository.findByKeycloakUserId(keycloakUserId);
@@ -102,6 +107,9 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
 
         String kcProfileImage = extractAttribute(kcUser, "profileImageUrl");
 
+        String classroomIdStr = extractAttribute(kcUser, "classroomId");
+        UUID classroomId = (classroomIdStr != null) ? UUID.fromString(classroomIdStr) : null;
+
         User user = User.builder()
                 .keycloakUserId(keycloakUserId)
                 .username(kcUser.getUsername())
@@ -116,6 +124,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
                 .roleId(roleId)
                 .timeZone("Asia/Phnom_Penh")
                 .academicYearId(ayId)
+                .classroomId(classroomId)
                 .build();
 
         if (existingUser == null) {

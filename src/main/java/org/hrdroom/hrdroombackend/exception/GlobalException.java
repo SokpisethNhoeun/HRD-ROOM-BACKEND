@@ -29,6 +29,25 @@ import java.time.Instant;
 @Slf4j
 public class GlobalException {
 
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTooManyRequestsException(
+            TooManyRequestsException e,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(e.getRetryAfterSeconds()))
+                .body(ApiResponse.<Void>builder()
+                        .message(e.getMessage())
+                        .payload(null)
+                        .status(HttpStatus.TOO_MANY_REQUESTS.value())
+                        .code(HttpStatus.TOO_MANY_REQUESTS.name())
+                        .isSuccess(false)
+                        .timestamp(Instant.now())
+                        .errors(null)
+                        .path(request.getRequestURI())
+                        .build());
+    }
+
     @ExceptionHandler(ForbiddenAccessException.class)
     public ResponseEntity<ApiResponse<Void>> handleForbiddenException(
             ForbiddenAccessException e,
