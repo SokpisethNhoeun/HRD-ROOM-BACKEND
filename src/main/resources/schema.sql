@@ -78,6 +78,7 @@ CREATE TABLE users (
                        created_at TIMESTAMPTZ NOT NULL DEFAULT current_timestamp,
                        updated_at TIMESTAMPTZ NOT NULL DEFAULT current_timestamp,
                        role_id UUID NOT NULL,
+                       classroom_id UUID,
 
                        CONSTRAINT fk_users_role
                            FOREIGN KEY (role_id)
@@ -396,7 +397,7 @@ CREATE TABLE reports (
                          generated_at TIMESTAMPTZ NOT NULL,
                          is_deleted BOOLEAN NOT NULL DEFAULT false,
                          user_id UUID NOT NULL,
-                         assessment_id UUID NOT NULL,
+                         assessment_id UUID,
                          classroom_id UUID NOT NULL,
                          subject_id UUID NOT NULL,
 
@@ -410,7 +411,22 @@ CREATE TABLE reports (
 
                          CONSTRAINT fk_reports_subject
                              FOREIGN KEY (subject_id)
-                                 REFERENCES subjects(subject_id)
+                                 REFERENCES subjects(subject_id),
+
+                         CONSTRAINT chk_reports_assessment_by_type
+                             CHECK (
+                                 (report_type = 'ASSESSMENT' AND assessment_id IS NOT NULL) OR
+                                 (report_type = 'CLASS'      AND assessment_id IS NULL)
+                             )
+);
+
+CREATE TABLE report_classrooms (
+                                   report_id    UUID NOT NULL,
+                                   classroom_id UUID NOT NULL,
+                                   PRIMARY KEY (report_id, classroom_id),
+
+                                   CONSTRAINT fk_report_classrooms_report
+                                       FOREIGN KEY (report_id) REFERENCES reports(report_id) ON DELETE CASCADE
 );
 
 -- classroom_id references an external classroom service.

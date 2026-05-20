@@ -1,3 +1,3 @@
 package org.hrdroom.hrdroombackend.model.enumeration;
 
-public enum ReportType { TASK, CLASS }
+public enum ReportType { ASSESSMENT, CLASS , ALL }

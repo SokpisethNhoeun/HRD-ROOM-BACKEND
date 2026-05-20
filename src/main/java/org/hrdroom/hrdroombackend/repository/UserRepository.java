@@ -4,18 +4,44 @@ import org.apache.ibatis.annotations.*;
 import org.hrdroom.hrdroombackend.model.entity.User;
 import org.hrdroom.hrdroombackend.model.request.UserProfileUpdateRequest;
 
+import java.util.List;
 import java.util.UUID;
 
 @Mapper
 public interface UserRepository {
+
     @Select("""
     SELECT * FROM users u JOIN roles r ON u.role_id = r.role_id
     WHERE u.user_id = #{userId}
     """)
     @Result(property = "birthdate", column = "dob")
     @Result(property = "academicYearId", column = "academic_year_id")
+    @Result(property = "roleId", column = "role_id")
+    @Result(property = "classroomId", column = "classroom_id")
     @Result(property = "keycloakUserId", column = "keycloak_user_id")
     User findUserById(UUID userId);
+
+    @Results({
+            @Result(property = "userId", column = "user_id"),
+            @Result(property = "keycloakUserId", column = "keycloak_user_id"),
+            @Result(property = "firstName", column = "first_name"),
+            @Result(property = "lastName", column = "last_name"),
+            @Result(property = "classroomId", column = "classroom_id")
+    })
+    @Select("""
+    SELECT user_id, keycloak_user_id, username, first_name, last_name, email, classroom_id
+    FROM users
+    WHERE classroom_id = #{classroomId} AND is_deleted = false
+    """)
+    List<User> findStudentsByClassroomId(UUID classroomId);
+
+    @Select("""
+    SELECT * FROM users u JOIN roles r ON u.role_id = r.role_id
+    WHERE u.user_id = #{userId}
+    """)
+    @Result(property = "birthdate", column = "dob")
+    @Result(property = "academicYearId", column = "academic_year_id")
+    User findUserByInternalId(UUID userId);
 
     @Update("""
     UPDATE users SET
@@ -61,6 +87,7 @@ public interface UserRepository {
         username = #{username},
         first_name = #{firstName},
         last_name = #{lastName},
+        email = #{email},
         gender = #{gender}::gender_enum,
         dob = #{birthdate},
         address = #{address},
