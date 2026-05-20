@@ -8,25 +8,26 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hrdroom.hrdroombackend.utils.ValidationUtils;
 
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
 public class ResetPasswordRequest {
-    @NotBlank(message = "currentPassword is required")
+    @NotBlank(message = "currentPassword" + ValidationUtils.Messages.IS_REQUIRED)
     @Size(min = 8, message = "currentPassword must be at least 8 characters")
     private String currentPassword;
 
-    @NotBlank(message = "newPassword is required")
+    @NotBlank(message = "newPassword" + ValidationUtils.Messages.IS_REQUIRED)
     @Schema(example = "string")
-    @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&])[A-Za-z\\d@$!%*?&]{8,}$",
-            message = "newPassword must be at least 8 characters long and include at least one uppercase letter, one lowercase letter, one number, and one special character.")
+    @Pattern(regexp = ValidationUtils.Regex.STRONG_PASSWORD,
+            message = "newPassword" + ValidationUtils.Messages.STRONG_PASSWORD)
     private String newPassword;
 
-    @NotBlank(message = "confirmNewPassword is required")
+    @NotBlank(message = "confirmNewPassword" + ValidationUtils.Messages.IS_REQUIRED)
     @Schema(example = "string")
-    @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&])[A-Za-z\\d@$!%*?&]{8,}$",
-            message = "confirmNewPassword must be at least 8 characters long and include at least one uppercase letter, one lowercase letter, one number, and one special character.")
+    @Pattern(regexp = ValidationUtils.Regex.STRONG_PASSWORD,
+            message = "confirmNewPassword" + ValidationUtils.Messages.STRONG_PASSWORD)
     private String confirmNewPassword;
 }

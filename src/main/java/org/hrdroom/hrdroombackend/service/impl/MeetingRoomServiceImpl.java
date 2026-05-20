@@ -5,6 +5,7 @@ import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.model.entity.Assessment;
 import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
+import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomStatus;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
 import org.hrdroom.hrdroombackend.repository.AssessmentRepository;
 import org.hrdroom.hrdroombackend.repository.MeetingRoomRepository;
@@ -63,6 +64,13 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
 
     @Override
     public void updateMeetingRoomToClosed(UUID meetingRoomId) {
+
+        updateMeetingRoomHelper(meetingRoomId);
+
+        meetingRoomRepository.updateMeetingRoomToClosed(meetingRoomId);
+    }
+
+    private void updateMeetingRoomHelper(UUID meetingRoomId){
         MeetingRoom room = meetingRoomRepository.findMeetingRoomById(meetingRoomId);
         if (room == null) {
             throw new ResourceNotFoundException("Meeting room not found");
@@ -74,8 +82,13 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
         if (assessment == null || !assessment.getUserId().equals(currentUserId)) {
             throw new ForbiddenAccessException("Only the assessment owner can close this meeting room");
         }
+    }
 
-        meetingRoomRepository.updateMeetingRoom(meetingRoomId);
+    @Override
+    public void updateMeetingRoomByAssessmentId(UUID assessmentId, MeetingRoomStatus status) {
+        updateMeetingRoomHelper(assessmentId);
+
+        meetingRoomRepository.updateMeetingRoomStatusByAssessmentId(assessmentId, status);
     }
 
 }

@@ -13,12 +13,14 @@ import org.hrdroom.hrdroombackend.model.enumeration.*;
 import org.hrdroom.hrdroombackend.model.enumeration.assessment.AssessmentSortBy;
 import org.hrdroom.hrdroombackend.model.request.AssessmentAssignRequest;
 import org.hrdroom.hrdroombackend.model.request.AssessmentRequest;
+import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
 import org.hrdroom.hrdroombackend.model.response.*;
 import org.hrdroom.hrdroombackend.repository.*;
 import org.hrdroom.hrdroombackend.service.AssessmentService;
+import org.hrdroom.hrdroombackend.service.ClassroomService;
+import org.hrdroom.hrdroombackend.service.MeetingRoomService;
 import org.hrdroom.hrdroombackend.utils.S3Utils;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
-import org.springframework.cglib.core.Local;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -45,11 +47,14 @@ public class AssessmentServiceImpl implements AssessmentService {
     private final UserMapper userMapper;
     private final SubjectMapper subjectMapper;
     private final S3Utils s3Utils;
+    private final ClassroomService classroomService;
 
+    // not yet dynamic with classroom id
     private final UUID MOCKUP_CLASSROOM_ID = UUID.fromString("3fa85f64-5717-4562-b3fc-2c963f66afa6");
     private final SubmissionRepository submissionRepository;
     private final SubmissionResourceRepository submissionResourceRepository;
     private final WorkSessionRepository workSessionRepository;
+    private final MeetingRoomService meetingRoomService;
 
     @Transactional
     @Override
@@ -118,8 +123,16 @@ public class AssessmentServiceImpl implements AssessmentService {
            });
         }
 
+        MeetingRoomRequest meetingRoom = MeetingRoomRequest.builder()
+                                        .title(assessment.getTitle())
+                                        .assessmentId(assessment.getAssessmentId())
+                                        .build();
+
+        meetingRoomService.createMeetingRoom(meetingRoom);
+
         AssessmentResponse response = assessmentMapper.toResponse(inserted);
         response.setResources(assessmentResourceRepository.findByAssessmentId(inserted.getAssessmentId()));
+
         return response;
     }
 
@@ -208,6 +221,11 @@ public class AssessmentServiceImpl implements AssessmentService {
             response.setStudentWorks(submissionResponses);
         }
 
+        if(assessment.getStatus() != AssessmentStatus.SCHEDULED){
+            MeetingRoom meetingRoom = meetingRoomService.getMeetingRoomByAssessmentId(assessmentId);
+            response.setMeetingId(meetingRoom.getMeetingRoomId());
+        }
+
         return response;
     }
 
@@ -244,6 +262,11 @@ public class AssessmentServiceImpl implements AssessmentService {
                     response.setCurrentSubmissionStatus(submissions.get(0).getStatus().name());
                 } else {
                     response.setCurrentSubmissionStatus("ASSIGNED");
+                }
+
+                if(assessment.getStatus() != AssessmentStatus.SCHEDULED){
+                    MeetingRoom meetingRoom = meetingRoomService.getMeetingRoomByAssessmentId(assessment.getAssessmentId());
+                    response.setMeetingId(meetingRoom.getMeetingRoomId());
                 }
             }
 
@@ -335,6 +358,7 @@ public class AssessmentServiceImpl implements AssessmentService {
             throw new ForbiddenAccessException("You do not have permission to delete this assessment");
         }
 
+        meetingRoomService.updateMeetingRoomByAssessmentId(assessmentId, MeetingRoomStatus.CLOSED);
         assessmentRepository.softDelete(assessmentId);
     }
 

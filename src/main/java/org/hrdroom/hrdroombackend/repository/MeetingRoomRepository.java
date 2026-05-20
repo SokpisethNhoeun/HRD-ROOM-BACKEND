@@ -2,6 +2,7 @@ package org.hrdroom.hrdroombackend.repository;
 
 import org.apache.ibatis.annotations.*;
 import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
+import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomStatus;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
 
 import java.util.UUID;
@@ -23,7 +24,7 @@ public interface MeetingRoomRepository {
     @Update("""
 UPDATE meeting_rooms SET status = 'CLOSED'::meeting_status_enum WHERE meeting_room_id = #{meetingRoomId}
 """)
-    void  updateMeetingRoom(@Param("meetingRoomId") UUID meetingRoomId);
+    void  updateMeetingRoomToClosed(@Param("meetingRoomId") UUID meetingRoomId);
 
     @Select("""
   SELECT * FROM meeting_rooms
@@ -51,6 +52,9 @@ UPDATE meeting_rooms SET status = 'CLOSED'::meeting_status_enum WHERE meeting_ro
   """)
     int countActiveParticipants(@Param("meetingRoomId") UUID meetingRoomId, @Param("userId") UUID userId);
 
+
+    @Update("UPDATE meeting_rooms SET status = #{status}::meeting_status_enum WHERE assessment_id = #{assessmentId}")
+    void updateMeetingRoomStatusByAssessmentId(UUID assessmentId, MeetingRoomStatus status);
 
 
 
