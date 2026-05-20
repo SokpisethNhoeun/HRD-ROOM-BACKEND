@@ -12,13 +12,14 @@ public interface UserMapper {
     @Mapping(target = "activeAcademicYearId.academicYearId", source = "academicYearId")
     @Mapping(target = "profileImageUrl", source = "profileImage")
     @Mapping(target = "role", ignore = true)
+    @Mapping(target = "classroom", ignore = true)
     UserResponse toUserResponse(User user);
 
     @Mapping(target = "isVerified", source = "emailVerified")
     @Mapping(target = "role", ignore = true)
     @Mapping(target = "activeAcademicYearId", ignore = true)
+    @Mapping(target = "classroom", ignore = true)
     UserResponse toUserResponse(KeycloakUserInfoResponse keycloakUserInfoResponse);
-
 
     @Mapping(target = "academicYearId", source = "activeAcademicYearId.academicYearId")
     @Mapping(target = "profileImage", source = "profileImageUrl")

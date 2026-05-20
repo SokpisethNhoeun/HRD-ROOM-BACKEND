@@ -2,6 +2,7 @@ package org.hrdroom.hrdroombackend.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -27,6 +28,7 @@ import java.time.Instant;
 @RequestMapping("/api/" + AppConfig.API_VERSION + "/auth" )
 @RequiredArgsConstructor
 @Validated
+@Tag(name = "Authentication Controller")
 public class AuthController {
 
     private final AuthService authService;

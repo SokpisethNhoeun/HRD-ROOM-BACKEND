@@ -13,6 +13,15 @@ CREATE TYPE assessment_type_enum AS ENUM (
     'MINI_PROJECT'
     );
 
+CREATE TYPE assessment_status_enum AS ENUM (
+    'NOT_YET',
+    'IN_PROGRESS',
+    'SCHEDULED',
+    'CLOSED',
+    'ARCHIVED'
+    );
+
+
 CREATE TYPE resource_type_enum AS ENUM (
     'LINK',
     'FILE'
@@ -515,7 +524,4 @@ ALTER TABLE submission_resources ADD file_size_bytes DECIMAL;
 ALTER TABLE assessment_resources DROP file_size_bytes;
 ALTER TABLE assessment_resources ADD file_size_bytes DECIMAL;
 
-
-
-
-
+ALTER TABLE users ADD COLUMN classroom_id uuid;

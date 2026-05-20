@@ -46,9 +46,15 @@ public class AcademicYearServiceImpl implements AcademicYearService {
             }
         } catch (Exception e) {
             log.error("Error fetching active academic year from external API: {}", e.getMessage());
+            throw new RuntimeException(e);
         }
 
         log.error("Failed to fetch active academic year from external API");
         return null;
+    }
+
+    public AcademicYear fallbackGetActiveAcademicYear(Throwable throwable) {
+        log.error("Fallback for getActiveAcademicYear triggered due to: {}", throwable.getMessage());
+        return redisCacheUtils.get(CACHE_KEY, AcademicYear.class);
     }
 }

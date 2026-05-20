@@ -3,6 +3,8 @@ package org.hrdroom.hrdroombackend.service.impl;
 import jakarta.ws.rs.core.Response;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.hrdroom.hrdroombackend.mapper.ClassroomMapper;
+import org.hrdroom.hrdroombackend.model.entity.Classroom;
 import org.hrdroom.hrdroombackend.service.AcademicYearService;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
 import org.hrdroom.hrdroombackend.exception.*;
@@ -18,6 +20,7 @@ import org.hrdroom.hrdroombackend.model.response.LoginResponse;
 import org.hrdroom.hrdroombackend.model.response.keycloak.KeycloakTokenResponse;
 import org.hrdroom.hrdroombackend.model.response.keycloak.KeycloakUserInfoResponse;
 import org.hrdroom.hrdroombackend.service.AuthService;
+import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.utils.*;
 import org.jspecify.annotations.NonNull;
 import org.keycloak.OAuth2Constants;
@@ -56,6 +59,8 @@ public class AuthServiceImpl implements AuthService {
     private final AcademicYearService academicYearService;
     private final LoginResponseMapper loginResponseMapper;
     private final UserMapper userMapper;
+    private final ClassroomService classroomService;
+    private final ClassroomMapper classroomMapper;
 
     @Override
     public LoginResponse login(@NonNull LoginRequest loginRequest) {
@@ -83,6 +88,12 @@ public class AuthServiceImpl implements AuthService {
     public UserResponse register(RegisterRequest request) {
 
         UserRepresentation user = buildUserRepresentation(request);
+
+        Classroom classroom = classroomService.getClassroomById(request.getClassroomId());
+
+        if (classroom == null) {
+            throw new ResourceNotFoundException("Classroom with id " + request.getClassroomId() + " not found.");
+        }
 
         try(Response response = adminClient.realm(keycloak.getRealm()).users().create(user)){
 
@@ -148,6 +159,7 @@ public class AuthServiceImpl implements AuthService {
                     .isVerified(newUser.isEmailVerified())
                     .role(realmRole.orElse(null))
                     .activeAcademicYearId(academicYear)
+                    .classroom(classroomMapper.toClassroomProfileResponse(classroom))
                     .build();
         }
     }
@@ -403,6 +415,7 @@ public class AuthServiceImpl implements AuthService {
         attributes.put("academicYearName", List.of(genName));
         attributes.put("birthdate", List.of(request.getBirthdate().toString()));
         attributes.put("gender", List.of(request.getGender().toLowerCase()));
+        attributes.put("classroomId", List.of(request.getClassroomId().toString()));
 
         user.setAttributes(attributes);
 
