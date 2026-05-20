@@ -26,7 +26,7 @@ jobs:
 
           TIME_STR=$(date +"%l:%M %p" | sed 's/^ //')
 
-          read -r -d '' TEXT << EOM
+          read -r -d '' TEXT << EOM || true
           Hello team, the "$BRANCH" branch is now updated.
           Repository: $GITHUB_REPOSITORY.
           Author: $AUTHOR.
