@@ -7,6 +7,7 @@ import org.hrdroom.hrdroombackend.client.ClassroomClient;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.model.entity.Assessment;
 import org.hrdroom.hrdroombackend.model.entity.AssessmentAssign;
+import org.hrdroom.hrdroombackend.model.entity.Classroom;
 import org.hrdroom.hrdroombackend.model.entity.Report;
 import org.hrdroom.hrdroombackend.model.entity.User;
 import org.hrdroom.hrdroombackend.model.enumeration.ReportType;
@@ -27,6 +28,7 @@ import org.hrdroom.hrdroombackend.repository.AssessmentRepository;
 import org.hrdroom.hrdroombackend.repository.ReportRepository;
 import org.hrdroom.hrdroombackend.repository.SubmissionRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
+import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.service.ReportService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.stereotype.Service;
@@ -37,9 +39,12 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -63,6 +68,7 @@ public class ReportServiceImpl implements ReportService {
     private final AssessmentRepository assessmentRepository;
     private final AssessmentAssignRepository assessmentAssignRepository;
     private final ClassroomClient classroomClient;
+    private final ClassroomService classroomService;
     private final UserAuthenticated userAuthenticated;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
@@ -70,6 +76,7 @@ public class ReportServiceImpl implements ReportService {
     @Override
     public ReportCreateResponse generateClassBasedReport(ClassBasedReportRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        validateClassrooms(request.getClassroomIds());
         Instant start = toStartInstant(request.getStartDate());
         Instant end = toEndInstant(request.getEndDate());
 
@@ -99,10 +106,8 @@ public class ReportServiceImpl implements ReportService {
     @Override
     public ReportCreateResponse generateTaskBasedReport(TaskBasedReportRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
-        Assessment assessment = assessmentRepository.findById(request.getAssessmentId());
-        if (assessment == null) {
-            throw new ResourceNotFoundException("Assessment not found: " + request.getAssessmentId());
-        }
+        Assessment assessment = requireAssessment(request.getAssessmentId());
+        validateClassrooms(request.getClassroomIds());
         Instant start = toStartInstant(request.getStartDate());
         Instant end = toEndInstant(request.getEndDate());
 
@@ -180,6 +185,7 @@ public class ReportServiceImpl implements ReportService {
             throw new ResourceNotFoundException("Report not found: " + reportId);
         }
         List<UUID> classroomIds = reportRepository.findClassroomIdsByReportId(reportId);
+        validateClassrooms(classroomIds);
         ZoneId zone = ZoneId.systemDefault();
         LocalDate startDate = existing.getStartDate().atZone(zone).toLocalDate();
         LocalDate endDate = existing.getEndDate().atZone(zone).toLocalDate();
@@ -187,10 +193,7 @@ public class ReportServiceImpl implements ReportService {
         Map<String, Object> reportData;
         String message;
         if (existing.getReportType() == ReportType.ASSESSMENT) {
-            Assessment assessment = assessmentRepository.findById(existing.getAssessmentId());
-            if (assessment == null) {
-                throw new ResourceNotFoundException("Assessment not found: " + existing.getAssessmentId());
-            }
+            Assessment assessment = requireAssessment(existing.getAssessmentId());
             reportData = buildTaskBasedData(existing.getTitle(), assessment, classroomIds, startDate, endDate);
             message = "Task based report regenerated successfully";
         } else {
@@ -217,6 +220,23 @@ public class ReportServiceImpl implements ReportService {
     }
 
     // ---- helpers ----
+
+    private Assessment requireAssessment(UUID assessmentId) {
+        Assessment assessment = assessmentRepository.findById(assessmentId);
+        if (assessment == null) {
+            throw new ResourceNotFoundException("Assessment not found with id: " + assessmentId);
+        }
+        return assessment;
+    }
+
+    private void validateClassrooms(List<UUID> classroomIds) {
+        if (classroomIds == null || classroomIds.isEmpty()) return;
+        for (UUID id : classroomIds) {
+            if (id == null || classroomService.getClassroomById(id) == null) {
+                throw new ResourceNotFoundException("Classroom not found with id: " + id);
+            }
+        }
+    }
 
     private void linkClassrooms(UUID reportId, List<UUID> classroomIds) {
         if (classroomIds == null) return;
@@ -273,7 +293,17 @@ public class ReportServiceImpl implements ReportService {
                 .mapToDouble(r -> r.getScore().doubleValue())
                 .average().orElse(0.0);
         int submissionRate = totalStudents == 0 ? 0 : (int) Math.round(100.0 * totalSubmitted / totalStudents);
-        int maxScore = assessment.getMaxScore() == null ? 0 : assessment.getMaxScore();
+
+        Map<UUID, Double> studentScores = new LinkedHashMap<>();
+        Set<UUID> submitterIds = new HashSet<>();
+        for (StudentScoreRow row : scores) {
+            submitterIds.add(row.getUserId());
+            if (row.getScore() != null) {
+                studentScores.put(row.getUserId(), row.getScore().doubleValue());
+            }
+        }
+        Set<UUID> missingIds = new LinkedHashSet<>(rosterIds);
+        missingIds.removeAll(submitterIds);
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalStudents", totalStudents);
@@ -284,49 +314,64 @@ public class ReportServiceImpl implements ReportService {
         summary.put("late", late);
         summary.put("missing", missing);
 
-        Map<String, Object> submissionStatus = new LinkedHashMap<>();
-        submissionStatus.put("title", "On-Time, Late, and Missing Submission");
-        submissionStatus.put("total", totalSubmitted);
-        submissionStatus.put("data", List.of(
-                statusRow("ON_TIME", "On-Time", onTime, totalSubmitted),
-                statusRow("LATE", "Late", late, totalSubmitted),
-                statusRow("MISSING", "Missing", missing, totalSubmitted)
-        ));
+        UUID primaryClassroomId = (classroomIds == null || classroomIds.isEmpty()) ? null : classroomIds.get(0);
 
+        return buildSingleDetailEnvelope(
+                title, startDate, endDate, summary,
+                singleClassroomBlock(primaryClassroomId),
+                "TASK_BASED", "Assessment Performance",
+                studentScores, missingIds, rosterById);
+    }
+
+    private Map<String, Object> singleClassroomBlock(UUID classroomId) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        if (classroomId == null) return entry;
+        Classroom resolved = resolveClassroom(classroomId);
+        entry.put("classroomId", classroomId);
+        entry.put("className", resolved != null && resolved.getClassName() != null
+                ? resolved.getClassName()
+                : "Classroom " + classroomId.toString().substring(0, 8));
+        entry.put("classroomAbbre", resolved != null ? resolved.getClassroomAbbre() : null);
+        return entry;
+    }
+
+    private Classroom resolveClassroom(UUID id) {
+        if (id == null) return null;
+        try {
+            return classroomService.getClassroomById(id);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Map<String, Object> buildSingleDetailEnvelope(String title, LocalDate startDate, LocalDate endDate,
+                                                          Map<String, Object> summary,
+                                                          Map<String, Object> classroomBlock,
+                                                          String reportType, String viewingLabel,
+                                                          Map<UUID, Double> studentScores,
+                                                          Set<UUID> missingIds,
+                                                          Map<UUID, UserResponse> rosterById) {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("reportType", "TASK_BASED");
-        data.put("reportTitle", title);
-        data.put("viewingLabel", "Assessment Performance");
-        data.put("classrooms", buildClassroomsBlock(classroomIds));
+        data.put("period", buildPeriod(startDate, endDate));
         data.put("summary", summary);
-        data.put("averageViews", buildAverageViews(scores, totalStudents));
-        data.put("submissionStatus", submissionStatus);
+        data.put("classroom", classroomBlock);
+        data.put("reportType", reportType);
+        data.put("reportTitle", title);
+        data.put("viewingLabel", viewingLabel);
 
         Map<String, Object> top = new LinkedHashMap<>();
-        top.put("title", "Top Performers");
-        top.put("label", "HIGH ACHIEVEMENT");
-        top.put("data", buildTopPerformers(scores, rosterById, maxScore));
+        top.put("data", buildTopPerformersSimple(studentScores, rosterById));
         data.put("topPerformers", top);
 
         Map<String, Object> atRisk = new LinkedHashMap<>();
-        atRisk.put("title", "At-Risk Students");
-        atRisk.put("riskThreshold", 70);
-        atRisk.put("data", buildAtRiskStudents(scores, rosterById, maxScore));
+        atRisk.put("data", buildAtRiskStudentsSimple(studentScores, missingIds, rosterById));
         data.put("atRiskStudents", atRisk);
 
-        return data;
-    }
+        Map<String, Object> dist = new LinkedHashMap<>();
+        dist.put("data", buildScoreDistributionSimple(studentScores.values()));
+        data.put("scoreDistribution", dist);
 
-    private List<Map<String, Object>> buildClassroomsBlock(List<UUID> classroomIds) {
-        List<Map<String, Object>> result = new ArrayList<>();
-        if (classroomIds == null) return result;
-        for (UUID cid : classroomIds) {
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("classroomId", cid);
-            entry.put("className", "Classroom " + cid.toString().substring(0, 8));
-            result.add(entry);
-        }
-        return result;
+        return data;
     }
 
     // ---- analytics: class-based ----
@@ -334,6 +379,8 @@ public class ReportServiceImpl implements ReportService {
     private Map<String, Object> buildClassBasedData(String title, List<UUID> classroomIds,
                                                    LocalDate startDate, LocalDate endDate,
                                                    Instant start, Instant end) {
+        boolean singleClass = classroomIds != null && classroomIds.size() == 1;
+
         int overallTotalStudents = 0;
         int overallSubmissions = 0;
         int overallOnTime = 0;
@@ -345,12 +392,16 @@ public class ReportServiceImpl implements ReportService {
         List<Map<String, Object>> classroomsMeta = new ArrayList<>();
         List<Map<String, Object>> scoreAnalysisData = new ArrayList<>();
         List<Map<String, Object>> classComparisonData = new ArrayList<>();
-        List<Map<String, Object>> submissionBreakdownData = new ArrayList<>();
         List<Map<String, Object>> submissionBreakdownDataMulti = new ArrayList<>();
+
+        Map<UUID, List<Double>> studentScoresAggregate = new LinkedHashMap<>();
+        Set<UUID> submitterIdsAggregate = new HashSet<>();
+        Map<UUID, UserResponse> singleClassRoster = new HashMap<>();
 
         for (UUID classroomId : classroomIds) {
             Map<UUID, UserResponse> roster = fetchClassroomRoster(classroomId);
             int totalStudents = roster.size();
+            if (singleClass) singleClassRoster = roster;
 
             List<AssessmentAssign> assigns = assessmentAssignRepository.findByClassroomId(classroomId);
 
@@ -377,17 +428,34 @@ public class ReportServiceImpl implements ReportService {
             int avgScore = scoreCount == 0 ? 0 : (int) Math.round(scoreSum / scoreCount);
             int submissionRate = totalStudents == 0 ? 0 : (int) Math.round(100.0 * submitted / totalStudents);
 
-            String className = "Classroom " + classroomId.toString().substring(0, 8);
+            if (singleClass) {
+                for (StudentScoreRow row : classScores) {
+                    submitterIdsAggregate.add(row.getUserId());
+                    if (row.getScore() != null) {
+                        studentScoresAggregate
+                                .computeIfAbsent(row.getUserId(), k -> new ArrayList<>())
+                                .add(row.getScore().doubleValue());
+                    }
+                }
+            }
+
+            Classroom resolved = resolveClassroom(classroomId);
+            String className = resolved != null && resolved.getClassName() != null
+                    ? resolved.getClassName()
+                    : "Classroom " + classroomId.toString().substring(0, 8);
+            String classroomAbbre = resolved != null ? resolved.getClassroomAbbre() : null;
 
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("classroomId", classroomId);
             meta.put("className", className);
+            meta.put("classroomAbbre", classroomAbbre);
             meta.put("totalStudents", totalStudents);
             classroomsMeta.add(meta);
 
             Map<String, Object> sa = new LinkedHashMap<>();
             sa.put("classroomId", classroomId);
             sa.put("className", className);
+            sa.put("classroomAbbre", classroomAbbre);
             sa.put("averageScore", avgScore);
             sa.put("secondAverageScore", avgScore);
             sa.put("submissionBreakdown", submitted);
@@ -396,6 +464,7 @@ public class ReportServiceImpl implements ReportService {
             Map<String, Object> cc = new LinkedHashMap<>();
             cc.put("classroomId", classroomId);
             cc.put("className", className);
+            cc.put("classroomAbbre", classroomAbbre);
             cc.put("submitted", submitted);
             cc.put("totalStudents", totalStudents);
             cc.put("onTime", onTime);
@@ -408,16 +477,10 @@ public class ReportServiceImpl implements ReportService {
             int sbLate = submitted == 0 ? 0 : (int) Math.round(100.0 * late / submitted);
             int sbMissing = totalStudents == 0 ? 0 : (int) Math.round(100.0 * missing / totalStudents);
 
-            Map<String, Object> sb = new LinkedHashMap<>();
-            sb.put("className", className);
-            sb.put("onTime", sbOnTime);
-            sb.put("late", sbLate);
-            sb.put("missing", sbMissing);
-            submissionBreakdownData.add(sb);
-
             Map<String, Object> sbMulti = new LinkedHashMap<>();
             sbMulti.put("classroomId", classroomId);
             sbMulti.put("className", className);
+            sbMulti.put("classroomAbbre", classroomAbbre);
             sbMulti.put("onTime", sbOnTime);
             sbMulti.put("late", sbLate);
             sbMulti.put("missing", sbMissing);
@@ -432,6 +495,32 @@ public class ReportServiceImpl implements ReportService {
             overallScoreCount += scoreCount;
         }
 
+        if (singleClass) {
+            Map<UUID, Double> studentAverages = new LinkedHashMap<>();
+            studentScoresAggregate.forEach((uid, list) ->
+                    studentAverages.put(uid,
+                            list.stream().mapToDouble(Double::doubleValue).average().orElse(0.0)));
+            Set<UUID> missingIds = new LinkedHashSet<>(singleClassRoster.keySet());
+            missingIds.removeAll(submitterIdsAggregate);
+
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("totalStudents", overallTotalStudents);
+            summary.put("totalSubmitted", overallSubmissions);
+            summary.put("totalSubmissionRate", overallTotalStudents == 0 ? 0
+                    : (int) Math.round(100.0 * overallSubmissions / overallTotalStudents));
+            summary.put("averageScore", overallScoreCount == 0 ? 0
+                    : (int) Math.round(overallScoreSum / overallScoreCount));
+            summary.put("onTime", overallOnTime);
+            summary.put("late", overallLate);
+            summary.put("missing", overallMissing);
+
+            return buildSingleDetailEnvelope(
+                    title, startDate, endDate, summary,
+                    singleClassroomBlock(classroomIds.get(0)),
+                    "CLASS_BASED", "Class Overview",
+                    studentAverages, missingIds, singleClassRoster);
+        }
+
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalStudents", overallTotalStudents);
         summary.put("totalSubmissions", overallSubmissions);
@@ -441,44 +530,8 @@ public class ReportServiceImpl implements ReportService {
         summary.put("late", overallLate);
         summary.put("missing", overallMissing);
 
-        return classroomIds.size() > 1
-                ? buildMultiClassEnvelope(title, classroomsMeta, summary,
-                        scoreAnalysisData, classComparisonData, submissionBreakdownDataMulti)
-                : buildSingleClassEnvelope(title, startDate, endDate, summary,
-                        scoreAnalysisData, classComparisonData, submissionBreakdownData);
-    }
-
-    private Map<String, Object> buildSingleClassEnvelope(String title, LocalDate startDate, LocalDate endDate,
-                                                         Map<String, Object> summary,
-                                                         List<Map<String, Object>> scoreAnalysisData,
-                                                         List<Map<String, Object>> classComparisonData,
-                                                         List<Map<String, Object>> submissionBreakdownData) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("reportTitle", "Reports - " + title);
-        data.put("viewingLabel", "All Classes Overview");
-        data.put("period", buildPeriod(startDate, endDate));
-        data.put("summary", summary);
-
-        Map<String, Object> scoreAnalysis = new LinkedHashMap<>();
-        scoreAnalysis.put("title", "Score Analysis");
-        scoreAnalysis.put("xLabel", "Class");
-        scoreAnalysis.put("yLabel", "Score / Submission");
-        scoreAnalysis.put("data", scoreAnalysisData);
-        data.put("scoreAnalysis", scoreAnalysis);
-
-        Map<String, Object> classComparison = new LinkedHashMap<>();
-        classComparison.put("title", "Class Comparison");
-        classComparison.put("data", classComparisonData);
-        data.put("classComparison", classComparison);
-
-        Map<String, Object> submissionBreakdown = new LinkedHashMap<>();
-        submissionBreakdown.put("title", "Submission Breakdown by Class");
-        submissionBreakdown.put("xLabel", "Percentage");
-        submissionBreakdown.put("yLabel", "Class");
-        submissionBreakdown.put("data", submissionBreakdownData);
-        data.put("submissionBreakdownByClass", submissionBreakdown);
-
-        return data;
+        return buildMultiClassEnvelope(title, classroomsMeta, summary,
+                scoreAnalysisData, classComparisonData, submissionBreakdownDataMulti);
     }
 
     private Map<String, Object> buildMultiClassEnvelope(String title,
@@ -553,98 +606,76 @@ public class ReportServiceImpl implements ReportService {
         }
     }
 
-    private Map<String, Object> buildAverageViews(List<StudentScoreRow> scores, int totalStudents) {
-        int b90 = 0, b80 = 0, b70 = 0, b60 = 0, blow = 0;
-        for (StudentScoreRow row : scores) {
-            if (row.getScore() == null) continue;
-            double s = row.getScore().doubleValue();
-            if (s >= 90) b90++;
-            else if (s >= 80) b80++;
-            else if (s >= 70) b70++;
-            else if (s >= 60) b60++;
-            else blow++;
-        }
-        List<Map<String, Object>> data = new ArrayList<>();
-        data.add(rangeRow("90-100", b90, totalStudents));
-        data.add(rangeRow("80-89", b80, totalStudents));
-        data.add(rangeRow("70-79", b70, totalStudents));
-        data.add(rangeRow("60-69", b60, totalStudents));
-        data.add(rangeRow("60>", blow, totalStudents));
-
-        Map<String, Object> dist = new LinkedHashMap<>();
-        dist.put("title", "Average views");
-        dist.put("xLabel", "Score Range");
-        dist.put("yLabel", "Number of Students");
-        dist.put("data", data);
-        return dist;
-    }
-
-    private Map<String, Object> rangeRow(String range, int count, int totalStudents) {
-        int percentage = totalStudents == 0 ? 0 : (int) Math.round(100.0 * count / totalStudents);
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put("range", range);
-        row.put("count", count);
-        row.put("percentage", percentage);
-        return row;
-    }
-
-    private Map<String, Object> statusRow(String status, String label, int count, int total) {
-        double percentage = total == 0 ? 0 : Math.round(10000.0 * count / total) / 100.0;
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put("status", status);
-        row.put("label", label);
-        row.put("count", count);
-        row.put("percentage", percentage);
-        return row;
-    }
-
-    private List<Map<String, Object>> buildTopPerformers(List<StudentScoreRow> scores,
-                                                        Map<UUID, UserResponse> rosterById,
-                                                        int maxScore) {
-        List<StudentScoreRow> sorted = scores.stream()
-                .filter(r -> r.getScore() != null)
-                .sorted(Comparator.comparing(StudentScoreRow::getScore).reversed())
+    private List<Map<String, Object>> buildTopPerformersSimple(Map<UUID, Double> studentScores,
+                                                               Map<UUID, UserResponse> rosterById) {
+        List<Map.Entry<UUID, Double>> sorted = studentScores.entrySet().stream()
+                .sorted(Map.Entry.<UUID, Double>comparingByValue().reversed())
                 .limit(TOP_PERFORMERS_LIMIT)
                 .toList();
         List<Map<String, Object>> result = new ArrayList<>();
         for (int i = 0; i < sorted.size(); i++) {
-            StudentScoreRow row = sorted.get(i);
-            int score = row.getScore().intValue();
+            Map.Entry<UUID, Double> e = sorted.get(i);
             Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("studentId", row.getUserId());
-            entry.put("studentName", studentName(rosterById.get(row.getUserId())));
-            entry.put("score", score);
-            entry.put("percentage", toPercentage(score, maxScore));
             entry.put("rank", i + 1);
+            entry.put("score", (int) Math.round(e.getValue()));
+            entry.put("studentName", studentName(rosterById.get(e.getKey())));
             result.add(entry);
         }
         return result;
     }
 
-    private List<Map<String, Object>> buildAtRiskStudents(List<StudentScoreRow> scores,
-                                                         Map<UUID, UserResponse> rosterById,
-                                                         int maxScore) {
-        return scores.stream()
-                .filter(r -> r.getScore() != null)
-                .filter(r -> r.getScore().doubleValue() < AT_RISK_THRESHOLD)
-                .sorted(Comparator.comparing(StudentScoreRow::getScore))
+    private List<Map<String, Object>> buildAtRiskStudentsSimple(Map<UUID, Double> studentScores,
+                                                                Set<UUID> missingIds,
+                                                                Map<UUID, UserResponse> rosterById) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        studentScores.entrySet().stream()
+                .filter(e -> e.getValue() < AT_RISK_THRESHOLD)
+                .sorted(Map.Entry.comparingByValue())
                 .limit(AT_RISK_LIMIT)
-                .map(r -> {
-                    int score = r.getScore().intValue();
+                .forEach(e -> {
+                    int score = (int) Math.round(e.getValue());
                     Map<String, Object> entry = new LinkedHashMap<>();
-                    entry.put("studentId", r.getUserId());
-                    entry.put("studentName", studentName(rosterById.get(r.getUserId())));
                     entry.put("score", score);
-                    entry.put("percentage", toPercentage(score, maxScore));
-                    entry.put("riskReason", "LOW_SCORE");
-                    return entry;
-                })
-                .collect(Collectors.toList());
+                    entry.put("riskLevel", score < 50 ? "HIGH" : "MEDIUM");
+                    entry.put("studentName", studentName(rosterById.get(e.getKey())));
+                    result.add(entry);
+                });
+        for (UUID missingId : missingIds) {
+            if (result.size() >= AT_RISK_LIMIT) break;
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("status", "MISSING");
+            entry.put("riskLevel", "HIGH");
+            entry.put("studentName", studentName(rosterById.get(missingId)));
+            result.add(entry);
+        }
+        return result;
     }
 
-    private int toPercentage(int score, int maxScore) {
-        if (maxScore <= 0) return 0;
-        return (int) Math.round(100.0 * score / maxScore);
+    private List<Map<String, Object>> buildScoreDistributionSimple(Collection<Double> scores) {
+        int b90 = 0, b80 = 0, b70 = 0, b60 = 0, blow = 0;
+        for (Double s : scores) {
+            if (s == null) continue;
+            double v = s;
+            if (v >= 90) b90++;
+            else if (v >= 80) b80++;
+            else if (v >= 70) b70++;
+            else if (v >= 60) b60++;
+            else blow++;
+        }
+        List<Map<String, Object>> data = new ArrayList<>();
+        data.add(distRow("90-100", b90));
+        data.add(distRow("80-89", b80));
+        data.add(distRow("70-79", b70));
+        data.add(distRow("60-69", b60));
+        data.add(distRow("60>", blow));
+        return data;
+    }
+
+    private Map<String, Object> distRow(String range, int count) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("count", count);
+        row.put("range", range);
+        return row;
     }
 
     private String studentName(UserResponse user) {
