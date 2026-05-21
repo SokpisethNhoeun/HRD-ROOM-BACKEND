@@ -147,6 +147,11 @@ public class ReportServiceImpl implements ReportService {
 
         ReportSummaryResponse summary = reportRepository.findSummary();
 
+        long totalElements = type == ReportType.ALL
+                ? reportRepository.countAll()
+                : reportRepository.countByType(type);
+        int totalPages = (int) Math.ceil((double) totalElements / safeSize);
+
         List<ReportListItemResponse> items = reports.stream()
                 .map(this::toListItemResponse)
                 .toList();
@@ -154,6 +159,10 @@ public class ReportServiceImpl implements ReportService {
         return ReportListResponse.builder()
                 .summary(summary)
                 .reports(items)
+                .totalElements(totalElements)
+                .page(safePage + 1)
+                .size(safeSize)
+                .totalPages(totalPages)
                 .build();
     }
 
@@ -233,6 +242,11 @@ public class ReportServiceImpl implements ReportService {
 
         ReportSummaryResponse summary = reportRepository.findSummary();
 
+        long totalElements = type == ReportType.ALL
+                ? reportRepository.countAllMy(userId)
+                : reportRepository.countByTypeMy(type, userId);
+        int totalPages = (int) Math.ceil((double) totalElements / safeSize);
+
         List<ReportListItemResponse> items = reports.stream()
                 .map(this::toListItemResponse)
                 .toList();
@@ -240,6 +254,10 @@ public class ReportServiceImpl implements ReportService {
         return ReportListResponse.builder()
                 .summary(summary)
                 .reports(items)
+                .totalElements(totalElements)
+                .page(safePage + 1)
+                .size(safeSize)
+                .totalPages(totalPages)
                 .build();
     }
 
