@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
+import jakarta.ws.rs.PathParam;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
@@ -38,6 +39,15 @@ private  final MeetingRoomService meetingRoomService;
         MeetingRoom meetingRoom = meetingRoomService.findMeetingRoomById(meetingRoomId);
         return ResponseEntity.ok(ApiResponse.success("get MeetingRoom By meetingRoomId successfully",meetingRoom));
     }
+
+    @Operation(description = "get my meeting")
+    @GetMapping("/my")
+    public ResponseEntity<ApiResponse<List<MeetingRoom>>> getMyMeetingRoom(@Positive  @RequestParam(defaultValue = "1") int page, @Positive @RequestParam(defaultValue = "10") int size)
+    {
+        List<MeetingRoom> meetingRoom = meetingRoomService.getMyMeetingRoom(page,size);
+        return ResponseEntity.ok(ApiResponse.success("get MeetingRoom successfully",meetingRoom));
+    }
+
     @Operation(description = "update meeting room to closed")
     @PutMapping("/{meetingRoomId}")
     public ResponseEntity<ApiResponse<Void>> updateMeetingRoomToClosed(@PathVariable UUID meetingRoomId) {
