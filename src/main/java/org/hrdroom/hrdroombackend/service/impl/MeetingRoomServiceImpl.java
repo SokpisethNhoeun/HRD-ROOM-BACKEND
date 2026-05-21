@@ -13,6 +13,7 @@ import org.hrdroom.hrdroombackend.service.MeetingRoomService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -60,6 +61,13 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
             throw new ResourceNotFoundException("you don't have permission to meeting room");
         }
         return meetingRoomRepository.countActiveParticipants(meetingRoomId, userId);
+    }
+
+    @Override
+    public List<MeetingRoom> getMyMeetingRoom(int page, int size) {
+        UUID  userId = userAuthenticated.getCurrentUser().getUserId();
+        int  offset = (page - 1) * size;
+        return meetingRoomRepository.getMyMeetingRoom(offset,size,userId);
     }
 
     @Override
