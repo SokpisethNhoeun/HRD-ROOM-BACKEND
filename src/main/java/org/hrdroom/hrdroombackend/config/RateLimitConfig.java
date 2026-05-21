@@ -21,7 +21,7 @@ public class RateLimitConfig {
     private Bucket newBucket(String key) {
         return Bucket.builder()
                 .addLimit(Bandwidth
-                        .classic(10, Refill.intervally(10, Duration.ofMinutes(1))))
+                        .classic(100, Refill.intervally(100, Duration.ofMinutes(1))))
                 .build();
     }
 }
