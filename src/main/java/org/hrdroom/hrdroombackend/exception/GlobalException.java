@@ -9,9 +9,13 @@ import org.hrdroom.hrdroombackend.model.enumeration.response.AuthErrorCode;
 import org.hrdroom.hrdroombackend.model.enumeration.response.CommonErrorCode;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.ErrorDetails;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -19,6 +23,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.NoHandlerFoundException;
 import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.databind.exc.MismatchedInputException;
 
@@ -400,6 +405,96 @@ public class GlobalException {
         log.error("Feign call failed with status {}: {}", e.status(), e.getMessage());
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
                 .body(ApiResponse.error("External service is temporarily unavailable", HttpStatus.BAD_GATEWAY, request));
+    }
+
+    @ExceptionHandler(DuplicateKeyException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDuplicateKey(
+            DuplicateKeyException e,
+            HttpServletRequest request
+    ) {
+        log.warn("Duplicate key: {}", e.getMostSpecificCause().getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error("Resource already exists", HttpStatus.CONFLICT, request));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(
+            DataIntegrityViolationException e,
+            HttpServletRequest request
+    ) {
+        String detail = e.getMostSpecificCause() != null ? e.getMostSpecificCause().getMessage() : e.getMessage();
+        log.warn("Data integrity violation: {}", detail);
+
+        String message;
+        HttpStatus status;
+        String lower = detail == null ? "" : detail.toLowerCase();
+        if (lower.contains("foreign key")) {
+            message = "Referenced resource does not exist";
+            status = HttpStatus.BAD_REQUEST;
+        } else if (lower.contains("unique") || lower.contains("duplicate")) {
+            message = "Resource already exists";
+            status = HttpStatus.CONFLICT;
+        } else if (lower.contains("not null") || lower.contains("null value")) {
+            message = "Required field is missing";
+            status = HttpStatus.BAD_REQUEST;
+        } else if (lower.contains("check constraint")) {
+            message = "Invalid value provided";
+            status = HttpStatus.BAD_REQUEST;
+        } else {
+            message = "Request violates data integrity constraints";
+            status = HttpStatus.BAD_REQUEST;
+        }
+        return ResponseEntity.status(status).body(ApiResponse.error(message, status, request));
+    }
+
+    @ExceptionHandler(DataAccessException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataAccess(
+            DataAccessException e,
+            HttpServletRequest request
+    ) {
+        log.error("Database access error", e);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("Could not process the request", HttpStatus.BAD_REQUEST, request));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(
+            AccessDeniedException e,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error("Access denied", HttpStatus.FORBIDDEN, request));
+    }
+
+    @ExceptionHandler(NoHandlerFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNoHandlerFound(
+            NoHandlerFoundException e,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.error("Endpoint not found", HttpStatus.NOT_FOUND, request));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(
+            IllegalArgumentException e,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(
+                        e.getMessage() != null ? e.getMessage() : "Invalid argument",
+                        HttpStatus.BAD_REQUEST,
+                        request));
+    }
+
+    @ExceptionHandler(NullPointerException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNullPointer(
+            NullPointerException e,
+            HttpServletRequest request
+    ) {
+        log.error("Null pointer exception", e);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("Request could not be processed", HttpStatus.BAD_REQUEST, request));
     }
 
     @ExceptionHandler(Exception.class)

@@ -5,17 +5,24 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.hrdroom.hrdroombackend.exception.BadRequestException;
+import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.model.entity.UserActivityLog;
 import org.hrdroom.hrdroombackend.model.enumeration.UserActivityLogActionType;
 import org.hrdroom.hrdroombackend.model.request.ActivityLogCreateRequest;
 import org.hrdroom.hrdroombackend.model.response.ActivityLogResponse;
+import org.hrdroom.hrdroombackend.model.response.ActivityLogSummaryResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.repository.UserActivityLogRepository;
 import org.hrdroom.hrdroombackend.service.ActivityLogService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +35,8 @@ public class ActivityLogServiceImpl implements ActivityLogService {
 
     private static final int DEFAULT_LIMIT = 5;
     private static final int MAX_LIMIT = 100;
+    private static final int DEFAULT_PAGE_SIZE = 20;
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final UserActivityLogRepository userActivityLogRepository;
     private final UserAuthenticated userAuthenticated;
@@ -65,6 +74,117 @@ public class ActivityLogServiceImpl implements ActivityLogService {
         userActivityLogRepository.insert(entity);
 
         return toResponse(entity.getUserActivityLogId(), request.getType(), metadata, entity.getCreatedAt());
+    }
+
+    @Override
+    public List<ActivityLogResponse> filterActivityLogs(UserActivityLogActionType type,
+                                                        Instant from,
+                                                        Instant to,
+                                                        int page,
+                                                        int size) {
+        UserResponse me = userAuthenticated.getCurrentUser();
+        int normalizedSize = normalizePageSize(size);
+        long offsetLong = (long) (Math.max(page, 1) - 1) * normalizedSize;
+        int offset = offsetLong > Integer.MAX_VALUE ? 0 : (int) offsetLong;
+
+        Instant safeTo = to != null ? to : Instant.now();
+        Instant safeFrom = from != null ? from : safeTo.minus(30, ChronoUnit.DAYS);
+        if (!safeFrom.isBefore(safeTo)) {
+            throw new BadRequestException("'from' must be before 'to'");
+        }
+
+        List<UserActivityLog> logs;
+        if (type != null) {
+            logs = userActivityLogRepository.findByUserAndTypeBetween(
+                    me.getUserId(), toSqlActionType(type), safeFrom, safeTo, offset, normalizedSize);
+        } else {
+            logs = userActivityLogRepository.findByUserBetween(
+                    me.getUserId(), safeFrom, safeTo, offset, normalizedSize);
+        }
+        return toResponses(logs);
+    }
+
+    @Override
+    public ActivityLogResponse getActivityLogById(UUID id) {
+        UserActivityLog log = userActivityLogRepository.findById(id);
+        if (log == null) {
+            throw new ResourceNotFoundException("Activity log not found");
+        }
+        UserResponse me = userAuthenticated.getCurrentUser();
+        if (!log.getUserId().equals(me.getUserId())) {
+            throw new ResourceNotFoundException("Activity log not found");
+        }
+        UserActivityLogActionType type = mapSqlActionType(log.getActionType());
+        Map<String, Object> meta = parseMetadata(log.getMetadata());
+        return toResponse(log.getUserActivityLogId(), type, meta, log.getCreatedAt());
+    }
+
+    @Override
+    public void deleteActivityLog(UUID id) {
+        UserActivityLog log = userActivityLogRepository.findById(id);
+        if (log == null) {
+            throw new ResourceNotFoundException("Activity log not found");
+        }
+        userActivityLogRepository.deleteById(id);
+    }
+
+    @Override
+    public ActivityLogSummaryResponse summary(String range) {
+        UserResponse me = userAuthenticated.getCurrentUser();
+        Instant to = Instant.now();
+        Instant from = to.minus(parseRange(range));
+
+        List<Map<String, Object>> rows = userActivityLogRepository.summaryByType(me.getUserId(), from);
+
+        Map<UserActivityLogActionType, Long> counts = new EnumMap<>(UserActivityLogActionType.class);
+        long total = 0;
+        for (Map<String, Object> row : rows) {
+            String sqlType = (String) row.get("action_type");
+            UserActivityLogActionType type = mapSqlActionType(sqlType);
+            long count = ((Number) row.get("count")).longValue();
+            if (type != null) {
+                counts.merge(type, count, Long::sum);
+            }
+            total += count;
+        }
+        return ActivityLogSummaryResponse.builder()
+                .from(from)
+                .to(to)
+                .totalCount(total)
+                .countsByType(counts)
+                .build();
+    }
+
+    private List<ActivityLogResponse> toResponses(List<UserActivityLog> logs) {
+        List<ActivityLogResponse> out = new ArrayList<>(logs.size());
+        for (UserActivityLog log : logs) {
+            UserActivityLogActionType type = mapSqlActionType(log.getActionType());
+            Map<String, Object> meta = parseMetadata(log.getMetadata());
+            out.add(toResponse(log.getUserActivityLogId(), type, meta, log.getCreatedAt()));
+        }
+        return out;
+    }
+
+    private int normalizePageSize(int size) {
+        if (size <= 0) return DEFAULT_PAGE_SIZE;
+        return Math.min(size, MAX_PAGE_SIZE);
+    }
+
+    private Duration parseRange(String range) {
+        if (range == null || range.isBlank()) return Duration.ofDays(7);
+        String r = range.trim().toLowerCase();
+        try {
+            char unit = r.charAt(r.length() - 1);
+            long amount = Long.parseLong(r.substring(0, r.length() - 1));
+            return switch (unit) {
+                case 'd' -> Duration.ofDays(amount);
+                case 'h' -> Duration.ofHours(amount);
+                case 'w' -> Duration.ofDays(amount * 7);
+                default -> throw new BadRequestException("Invalid range unit: use d, h, or w");
+            };
+        } catch (NumberFormatException | StringIndexOutOfBoundsException e) {
+            throw new BadRequestException("Invalid range format. Examples: 7d, 24h, 2w");
+        }
     }
 
     private ActivityLogResponse toResponse(UUID id,
