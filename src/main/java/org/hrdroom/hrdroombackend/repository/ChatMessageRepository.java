@@ -38,7 +38,7 @@ public interface ChatMessageRepository {
     ChatMessageResponse getMessageById(@Param("meetingRoomId") UUID meetingRoomId,@Param("messageId") UUID messageId);
 
     @Delete("""
-    DELETE FROM chat_messages 
+    DELETE FROM chat_messages
     WHERE chat_message_id = #{messageId} AND user_id = #{userId}
 """)
     int deleteMessage(@Param("messageId") UUID messageId, @Param("userId") UUID userId);
@@ -48,4 +48,29 @@ public interface ChatMessageRepository {
     INSERT INTO chat_mentions VALUES (DEFAULT,CURRENT_TIMESTAMP,#{chatMessageId},#{mentionUserId})
 """)
     void createMention(UUID chatMessageId, UUID mentionUserId);
+
+    @Update("""
+    UPDATE chat_messages
+    SET content = #{content}
+    WHERE chat_message_id = #{messageId}
+      AND meeting_room_id = #{meetingRoomId}
+      AND user_id = #{userId}
+""")
+    int updateMessage(@Param("meetingRoomId") UUID meetingRoomId,
+                      @Param("messageId") UUID messageId,
+                      @Param("userId") UUID userId,
+                      @Param("content") String content);
+
+    @ResultMap("ChatMessageMapper")
+    @Select("""
+    SELECT * FROM chat_message_view
+    WHERE meeting_room_id = #{meetingRoomId}
+      AND content ILIKE '%' || #{q} || '%'
+    ORDER BY created_at DESC
+    OFFSET #{offset} LIMIT #{size}
+""")
+    List<ChatMessageResponse> searchMessages(@Param("meetingRoomId") UUID meetingRoomId,
+                                             @Param("q") String q,
+                                             @Param("offset") int offset,
+                                             @Param("size") int size);
 }
