@@ -906,3 +906,4 @@ UNION ALL SELECT 'reports', count(*) FROM reports
 UNION ALL SELECT 'report_classrooms', count(*) FROM report_classrooms
 UNION ALL SELECT 'user_activity_logs', count(*) FROM user_activity_logs
 ORDER BY table_name;
+
