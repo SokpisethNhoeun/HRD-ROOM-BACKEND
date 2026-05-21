@@ -4,6 +4,7 @@ import org.apache.ibatis.annotations.*;
 import org.hrdroom.hrdroombackend.model.entity.Report;
 import org.hrdroom.hrdroombackend.model.enumeration.ReportType;
 import org.hrdroom.hrdroombackend.model.response.ReportSummaryResponse;
+import org.springframework.security.core.parameters.P;
 
 import java.time.Instant;
 import java.util.List;
@@ -96,4 +97,30 @@ public interface ReportRepository {
 
     @Update("UPDATE reports SET is_deleted = true WHERE report_id = #{reportId}")
     void softDelete(UUID reportId);
+
+    @ResultMap("reportMap")
+    @Select("""
+        SELECT * FROM reports
+        WHERE is_deleted = false
+        AND user_id = #{userId}
+        ORDER BY generated_at DESC
+        OFFSET #{offset} LIMIT #{size}
+    """)
+    List<Report> findAllMy(@Param("offset") int offset, @Param("size") int size,@Param("userId") UUID userId);
+
+    @ResultMap("reportMap")
+    @Select("""
+        SELECT * FROM reports
+        WHERE is_deleted = false
+          AND report_type = #{type}::report_type_enum
+        AND user_id = #{userId}
+        ORDER BY generated_at DESC
+        OFFSET #{offset} LIMIT #{size}
+    """)
+    List<Report> findByTypeMy(@Param("type") ReportType type,
+                            @Param("offset") int offset,
+                            @Param("size") int size,
+                            @Param("userId")  UUID userId
+                              );
+
 }
