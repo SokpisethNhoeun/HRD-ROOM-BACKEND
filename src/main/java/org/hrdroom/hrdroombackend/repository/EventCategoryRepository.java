@@ -10,13 +10,12 @@ import java.util.UUID;
 public interface EventCategoryRepository {
 
     @Select("""
-        INSERT INTO event_categories (name, color_code, user_id)
-        VALUES (#{name}, #{colorCode}, #{userId})
+        INSERT INTO event_categories (name, user_id)
+        VALUES (#{name}, #{userId})
         RETURNING *;
     """)
     @Results(id = "EventCategoryMap", value = {
         @Result(property = "categoryId", column = "category_id"),
-        @Result(property = "colorCode", column = "color_code"),
         @Result(property = "userId", column = "user_id"),
         @Result(property = "createdAt", column = "created_at"),
         @Result(property = "updatedAt", column = "updated_at")
@@ -34,7 +33,6 @@ public interface EventCategoryRepository {
     @Update("""
         UPDATE event_categories SET
             name = #{name},
-            color_code = #{colorCode},
             updated_at = CURRENT_TIMESTAMP
         WHERE category_id = #{categoryId}
     """)
