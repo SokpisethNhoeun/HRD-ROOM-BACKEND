@@ -2,6 +2,7 @@ package org.hrdroom.hrdroombackend.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.mapper.ClassroomMapper;
+import org.hrdroom.hrdroombackend.model.entity.Classroom;
 import org.hrdroom.hrdroombackend.service.AcademicYearService;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
@@ -68,9 +69,15 @@ public class UserProfileServiceImpl implements UserProfileService {
 
             AcademicYear academicYear = academicYearService.getActiveAcademicYear();
             userResponse.setActiveAcademicYearId(academicYearMapper.ToActiveAcademicYearResponse(academicYear));
-            userResponse.setClassroom(classroomMapper.toClassroomProfileResponse(classroomService.getClassroomById(user.getClassroomId())));
+            Classroom classroom = classroomService.getClassroomById(user.getClassroomId());
+
+            if(classroom == null) classroom = new Classroom();
+
+            userResponse.setClassroom(classroomMapper.toClassroomProfileResponse(classroom));
 
         }
+
+        userResponse.setFullName(user.getFullName());
 
         return userResponse;
     }
