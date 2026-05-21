@@ -100,14 +100,7 @@ public class ClassroomServiceImpl implements ClassroomService {
             }
         } catch (Exception e) {
             log.error("Error fetching classroom by id {} from external API: {}", id, e.getMessage());
-            throw new RuntimeException(e);
         }
         return null;
-    }
-
-    public Classroom fallbackGetClassroomById(UUID id, Throwable throwable) {
-        log.error("Fallback for getClassroomById triggered for id {} due to: {}", id, throwable.getMessage());
-        String cacheKey = CACHE_KEY + ":" + id;
-        return redisCacheUtils.get(cacheKey, Classroom.class);
     }
 }
