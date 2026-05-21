@@ -42,6 +42,20 @@ public class ReportController {
         return ApiResponse.success("Reports retrieved successfully", response);
     }
 
+
+
+    @GetMapping("/my")
+    @Operation(summary = "get my List reports with summary")
+    public ApiResponse<ReportListResponse> getMyReports(
+            @RequestParam(required = false, defaultValue = "ALL") ReportType type,
+            @RequestParam(required = false, defaultValue = "1") int page,
+            @RequestParam(required = false, defaultValue = "10") int size
+    ) {
+        ReportListResponse response = reportService.getMyReports(type, page, size);
+        return ApiResponse.success("Reports retrieved successfully", response);
+    }
+
+
     @GetMapping("/{reportId}")
     @Operation(summary = "Get report detail with full report data")
     public ApiResponse<ReportDetailResponse> getReportById(@PathVariable UUID reportId) {

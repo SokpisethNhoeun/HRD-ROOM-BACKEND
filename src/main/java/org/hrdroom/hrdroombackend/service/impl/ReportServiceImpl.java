@@ -219,6 +219,30 @@ public class ReportServiceImpl implements ReportService {
         reportRepository.softDelete(reportId);
     }
 
+    @Override
+    public ReportListResponse getMyReports(ReportType type, int page, int size) {
+        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        int safeSize = size <= 0 ? 10 : size;
+        int safePage = Math.max(page - 1, 0);
+        int offset = safePage * safeSize;
+
+
+        List<Report> reports = type == ReportType.ALL
+                ? reportRepository.findAllMy(offset, safeSize,userId)
+                : reportRepository.findByTypeMy(type, offset, safeSize,userId);
+
+        ReportSummaryResponse summary = reportRepository.findSummary();
+
+        List<ReportListItemResponse> items = reports.stream()
+                .map(this::toListItemResponse)
+                .toList();
+
+        return ReportListResponse.builder()
+                .summary(summary)
+                .reports(items)
+                .build();
+    }
+
     // ---- helpers ----
 
     private Assessment requireAssessment(UUID assessmentId) {

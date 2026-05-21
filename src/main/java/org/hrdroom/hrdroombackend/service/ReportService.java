@@ -25,4 +25,6 @@ public interface ReportService {
     ReportCreateResponse regenerateReport(UUID reportId);
 
     void deleteReport(UUID reportId);
+
+    ReportListResponse getMyReports(ReportType type, int page, int size);
 }
