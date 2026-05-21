@@ -7,8 +7,9 @@ import java.util.List;
 import java.util.UUID;
 
 public interface WorkSessionService {
-    WorkSessionResponse logWorkSession(WorkSessionRequest request);
     List<WorkSessionResponse> getMyWorkSessions(UUID assessmentId);
     List<WorkSessionResponse> getWorkSessionsByAssessment(UUID assessmentId);
     void deleteWorkSession(UUID workSessionId);
+    WorkSessionResponse endLogWorkSession(WorkSessionRequest workSessionRequest);
+    WorkSessionResponse startLogWorkSession(WorkSessionRequest workSessionRequest);
 }

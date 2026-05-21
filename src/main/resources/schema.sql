@@ -183,7 +183,7 @@ CREATE TABLE assessment_assigns (
 CREATE TABLE work_sessions (
                                work_session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                                started_at TIMESTAMPTZ NOT NULL,
-                               ended_at TIMESTAMPTZ NOT NULL,
+                               ended_at TIMESTAMPTZ,
                                user_id UUID NOT NULL,
                                assessment_id UUID NOT NULL,
 
@@ -369,6 +369,22 @@ CREATE TABLE user_notifications (
 );
 
 -- =========================
+-- event_categories
+-- =========================
+
+CREATE TABLE event_categories (
+                                  category_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                                  name VARCHAR(100) NOT NULL,
+                                  user_id UUID NOT NULL,
+                                  created_at TIMESTAMPTZ NOT NULL DEFAULT current_timestamp,
+                                  updated_at TIMESTAMPTZ NOT NULL DEFAULT current_timestamp,
+
+                                  CONSTRAINT fk_event_categories_user
+                                      FOREIGN KEY (user_id)
+                                          REFERENCES users(user_id)
+);
+
+-- =========================
 -- calendar_events
 -- =========================
 
@@ -382,6 +398,7 @@ CREATE TABLE calendar_events (
                                  created_at TIMESTAMPTZ NOT NULL DEFAULT current_timestamp,
                                  user_id UUID NOT NULL,
                                  assessment_id UUID,
+                                 category_id UUID,
 
                                  CONSTRAINT fk_calendar_events_user
                                      FOREIGN KEY (user_id)
@@ -389,7 +406,11 @@ CREATE TABLE calendar_events (
 
                                  CONSTRAINT fk_calendar_events_assessment
                                      FOREIGN KEY (assessment_id)
-                                         REFERENCES assessments(assessment_id)
+                                         REFERENCES assessments(assessment_id),
+
+                                 CONSTRAINT fk_calendar_events_category
+                                     FOREIGN KEY (category_id)
+                                         REFERENCES event_categories(category_id)
 );
 
 -- =========================

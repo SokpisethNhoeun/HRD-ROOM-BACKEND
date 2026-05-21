@@ -9,11 +9,12 @@ import java.util.UUID;
 @Mapper
 public interface AssessmentAssignRepository {
 
-    @Insert("""
+    @Select("""
     INSERT INTO assessment_assigns (classroom_id, assessment_id)
     VALUES (#{classroomId}, #{assessmentId})
+    RETURNING *;
     """)
-    void insert(AssessmentAssign assessmentAssign);
+    AssessmentAssign insert(AssessmentAssign assessmentAssign);
 
     @Select("SELECT * FROM assessment_assigns WHERE assessment_assign_id = #{assessmentAssignId}")
     AssessmentAssign findById(UUID assessmentAssignId);

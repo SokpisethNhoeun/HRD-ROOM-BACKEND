@@ -1,0 +1,94 @@
+package org.hrdroom.hrdroombackend.service.impl;
+
+import lombok.RequiredArgsConstructor;
+import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
+import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
+import org.hrdroom.hrdroombackend.model.entity.EventCategory;
+import org.hrdroom.hrdroombackend.model.request.EventCategoryRequest;
+import org.hrdroom.hrdroombackend.model.response.EventCategoryResponse;
+import org.hrdroom.hrdroombackend.repository.EventCategoryRepository;
+import org.hrdroom.hrdroombackend.service.EventCategoryService;
+import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class EventCategoryServiceImpl implements EventCategoryService {
+
+    private final EventCategoryRepository eventCategoryRepository;
+    private final UserAuthenticated userAuthenticated;
+
+    @Override
+    public EventCategoryResponse createCategory(EventCategoryRequest request) {
+        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        EventCategory category = EventCategory.builder()
+                .name(request.getName())
+                .userId(userId)
+                .build();
+        return mapToResponse(eventCategoryRepository.insert(category));
+    }
+
+    @Override
+    public EventCategoryResponse getCategoryById(UUID categoryId) {
+        EventCategory category = eventCategoryRepository.findById(categoryId);
+        if (category == null) {
+            throw new ResourceNotFoundException("Category not found");
+        }
+        return mapToResponse(category);
+    }
+
+    @Override
+    public List<EventCategoryResponse> getMyCategories() {
+        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        return eventCategoryRepository.findByUserId(userId).stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public EventCategoryResponse updateCategory(UUID categoryId, EventCategoryRequest request) {
+        EventCategory category = eventCategoryRepository.findById(categoryId);
+        if (category == null) {
+            throw new ResourceNotFoundException("Category not found");
+        }
+        
+        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        if (!category.getUserId().equals(userId)) {
+            throw new ForbiddenAccessException("You do not have permission to update this category");
+        }
+
+        category.setName(request.getName());
+        eventCategoryRepository.update(category);
+        return mapToResponse(category);
+    }
+
+    @Override
+    public void deleteCategory(UUID categoryId) {
+        EventCategory category = eventCategoryRepository.findById(categoryId);
+        if (category == null) {
+            throw new ResourceNotFoundException("Category not found");
+        }
+
+        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        if (!category.getUserId().equals(userId)) {
+            throw new ForbiddenAccessException("You do not have permission to delete this category");
+        }
+
+        eventCategoryRepository.delete(categoryId);
+    }
+
+    private EventCategoryResponse mapToResponse(EventCategory category) {
+        return EventCategoryResponse.builder()
+                .categoryId(category.getCategoryId())
+                .name(category.getName())
+                .colorCode(category.getColorCode())
+                .userId(category.getUserId())
+                .createdAt(category.getCreatedAt())
+                .updatedAt(category.getUpdatedAt())
+                .build();
+    }
+}

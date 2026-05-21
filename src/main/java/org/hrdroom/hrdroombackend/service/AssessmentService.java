@@ -18,7 +18,7 @@ public interface AssessmentService {
     List<AssessmentResponse> getMyAssessments();
     AssessmentResponse updateAssessment(UUID assessmentId, AssessmentRequest request, List<MultipartFile> files);
     void deleteAssessment(UUID assessmentId);
-    AssessmentAssignResponse assignAssessment(AssessmentAssignRequest request);
+    List<AssessmentAssignResponse> assignAssessment(AssessmentAssignRequest request);
     void unassignAssessment(UUID assessmentAssignId);
     List<AssessmentAssignResponse> getAssignmentsByAssessmentId(UUID assessmentId);
     List<AssessmentAssignResponse> getAssignmentsByClassroomId(UUID classroomId);

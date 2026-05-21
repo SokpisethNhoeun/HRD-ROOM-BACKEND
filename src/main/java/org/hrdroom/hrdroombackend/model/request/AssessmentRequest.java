@@ -1,5 +1,6 @@
 package org.hrdroom.hrdroombackend.model.request;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -26,9 +27,17 @@ public class AssessmentRequest {
     @Size(max = 2500, message = "description at least have 2500 characters")
     private String description;
 
+    @NotBlank
+    @Pattern(
+            regexp = ValidationUtils.Regex.GRADING_RUBRIC,
+            message = "Format must be Key:Value; and repeat"
+    )
+    @Schema(example = "Algorithms:10;")
     private String gradingRubric;
 
     @NotNull(message = "maxScore" + ValidationUtils.Messages.IS_REQUIRED)
+    @Min(10)
+    @Max(100)
     private Integer maxScore;
 
     @Pattern(regexp = ValidationUtils.Regex.ASSESSMENT_TYPE, message = "assessment type is invalid")
@@ -40,7 +49,7 @@ public class AssessmentRequest {
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
     private Instant dueAt;
 
-    @Min(5) @Max(100)
+    @Min(5)
     private Integer requiredDailyMinutes;
 
     private Boolean allowLateSubmissions;
