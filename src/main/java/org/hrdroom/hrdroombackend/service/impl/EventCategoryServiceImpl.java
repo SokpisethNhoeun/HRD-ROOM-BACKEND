@@ -85,7 +85,6 @@ public class EventCategoryServiceImpl implements EventCategoryService {
         return EventCategoryResponse.builder()
                 .categoryId(category.getCategoryId())
                 .name(category.getName())
-                .colorCode(category.getColorCode())
                 .userId(category.getUserId())
                 .createdAt(category.getCreatedAt())
                 .updatedAt(category.getUpdatedAt())
