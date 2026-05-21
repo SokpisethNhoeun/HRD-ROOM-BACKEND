@@ -130,8 +130,8 @@ public class AssessmentController {
     @PreAuthorize("hasAuthority('teacher')")
     @PostMapping("/assign")
     @Operation(summary = "Assign an assessment to a classroom")
-    public ApiResponse<AssessmentAssignResponse> assignAssessment(@Valid @RequestBody AssessmentAssignRequest request) {
-        AssessmentAssignResponse response = assessmentService.assignAssessment(request);
+    public ApiResponse<List<AssessmentAssignResponse>> assignAssessment(@Valid @RequestBody AssessmentAssignRequest request) {
+        List<AssessmentAssignResponse> response = assessmentService.assignAssessment(request);
         return ApiResponse.success("Assessment assigned successfully", response, HttpStatus.CREATED);
     }
 

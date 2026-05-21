@@ -25,11 +25,25 @@ public class WorkSessionController {
 
     private final WorkSessionService workSessionService;
 
-    @PostMapping
+//    @PostMapping
+//    @Operation(summary = "Log a new work session")
+//    public ApiResponse<WorkSessionResponse> logWorkSession(@Valid @RequestBody WorkSessionRequest request) {
+//        WorkSessionResponse response = workSessionService.logWorkSession(request);
+//        return ApiResponse.success("Work session logged successfully", response, HttpStatus.CREATED);
+//    }
+
+    @PostMapping("/start")
     @Operation(summary = "Log a new work session")
-    public ApiResponse<WorkSessionResponse> logWorkSession(@Valid @RequestBody WorkSessionRequest request) {
-        WorkSessionResponse response = workSessionService.logWorkSession(request);
+    public ApiResponse<WorkSessionResponse> startLogWorkSession(@Valid @RequestBody WorkSessionRequest workSessionRequest) {
+        WorkSessionResponse response = workSessionService.startLogWorkSession(workSessionRequest);
         return ApiResponse.success("Work session logged successfully", response, HttpStatus.CREATED);
+    }
+
+    @PostMapping("/end")
+    @Operation(summary = "Log a new work session")
+    public ApiResponse<WorkSessionResponse> endLogWorkSession(@Valid @RequestBody WorkSessionRequest workSessionRequest) {
+        WorkSessionResponse response = workSessionService.endLogWorkSession(workSessionRequest);
+        return ApiResponse.success("End Work session logged successfully", response, HttpStatus.OK);
     }
 
     @GetMapping("/my")

@@ -13,22 +13,19 @@ import org.hrdroom.hrdroombackend.model.enumeration.*;
 import org.hrdroom.hrdroombackend.model.enumeration.assessment.AssessmentSortBy;
 import org.hrdroom.hrdroombackend.model.request.AssessmentAssignRequest;
 import org.hrdroom.hrdroombackend.model.request.AssessmentRequest;
+import org.hrdroom.hrdroombackend.model.request.CalendarEventRequest;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
 import org.hrdroom.hrdroombackend.model.response.*;
 import org.hrdroom.hrdroombackend.repository.*;
-import org.hrdroom.hrdroombackend.service.AssessmentService;
-import org.hrdroom.hrdroombackend.service.ClassroomService;
-import org.hrdroom.hrdroombackend.service.MeetingRoomService;
+import org.hrdroom.hrdroombackend.service.*;
 import org.hrdroom.hrdroombackend.utils.S3Utils;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.time.Duration;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.*;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -48,13 +45,13 @@ public class AssessmentServiceImpl implements AssessmentService {
     private final SubjectMapper subjectMapper;
     private final S3Utils s3Utils;
     private final ClassroomService classroomService;
+    private final CalendarEventService calendarEventService;
 
-    // not yet dynamic with classroom id
-    private final UUID MOCKUP_CLASSROOM_ID = UUID.fromString("3fa85f64-5717-4562-b3fc-2c963f66afa6");
     private final SubmissionRepository submissionRepository;
     private final SubmissionResourceRepository submissionResourceRepository;
     private final WorkSessionRepository workSessionRepository;
     private final MeetingRoomService meetingRoomService;
+    private final UserProfileService userProfileService;
 
     @Transactional
     @Override
@@ -124,11 +121,21 @@ public class AssessmentServiceImpl implements AssessmentService {
         }
 
         MeetingRoomRequest meetingRoom = MeetingRoomRequest.builder()
-                                        .title(assessment.getTitle())
-                                        .assessmentId(assessment.getAssessmentId())
+                                        .title(inserted.getTitle())
+                                        .assessmentId(inserted.getAssessmentId())
                                         .build();
 
         meetingRoomService.createMeetingRoom(meetingRoom);
+
+        CalendarEventRequest calendarEventRequest = CalendarEventRequest.builder()
+                .title(inserted.getTitle())
+                .description(inserted.getDescription())
+                .startAt(inserted.getStartAt())
+                .endAt(inserted.getDueAt())
+                .assessmentId(inserted.getAssessmentId())
+                .build();
+
+        calendarEventService.createEvent(calendarEventRequest);
 
         AssessmentResponse response = assessmentMapper.toResponse(inserted);
         response.setResources(assessmentResourceRepository.findByAssessmentId(inserted.getAssessmentId()));
@@ -231,13 +238,15 @@ public class AssessmentServiceImpl implements AssessmentService {
 
     @Override
     public List<AssessmentResponse> getMyAssessments() {
-        UserResponse currentUser = userAuthenticated.getCurrentUser();
-        List<Assessment> assessments;
-
+        UserResponse currentUser = userProfileService.getCurrentUserProfile();
+        List<Assessment> assessments = List.of();
         if (currentUser.getRole().equals(UserRole.TEACHER.getValue())) {
             assessments = assessmentRepository.findByUserId(currentUser.getUserId());
         } else {
-            assessments = assessmentRepository.findByClassroomId(MOCKUP_CLASSROOM_ID);
+            if(currentUser.getClassroom().getClassroomId() != null){
+                assessments = assessmentRepository.findByClassroomId(currentUser.getClassroom().getClassroomId());
+            }
+            
             assessments = assessments.stream().filter(assessment
                             -> assessment.getStatus() == AssessmentStatus.IN_PROGRESS).toList();
         }
@@ -278,6 +287,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     @Override
     public AssessmentResponse updateAssessment(UUID assessmentId, AssessmentRequest request, List<MultipartFile> files) {
         Assessment existingAssessment = assessmentRepository.findById(assessmentId);
+
         if (existingAssessment == null) {
             throw new ResourceNotFoundException("Assessment not found with id: " + assessmentId);
         }
@@ -343,6 +353,22 @@ public class AssessmentServiceImpl implements AssessmentService {
 
         response.setAssignedBy(assignedByResponse);
 
+
+        CalendarEventResponse calendarEvent = calendarEventService.getEventByAssessmentId(assessmentId);
+
+        if(calendarEvent == null){
+            throw new ResourceNotFoundException("Calendar event not found with assessment id: " + assessmentId);
+        }
+
+        CalendarEventRequest calendarEventRequest = CalendarEventRequest.builder()
+                .title(response.getTitle())
+                .description(response.getDescription())
+                .startAt(response.getStartAt()).endAt(response.getDueAt())
+                .assessmentId(response.getAssessmentId())
+                .build();
+
+        calendarEventService.updateEvent(calendarEvent.getCalendarEventId(), calendarEventRequest);
+
         return response;
     }
 
@@ -359,11 +385,18 @@ public class AssessmentServiceImpl implements AssessmentService {
         }
 
         meetingRoomService.updateMeetingRoomByAssessmentId(assessmentId, MeetingRoomStatus.CLOSED);
+        CalendarEventResponse calendarEvent = calendarEventService.getEventByAssessmentId(assessmentId);
+
+        if(calendarEvent == null){
+            throw new ResourceNotFoundException("Calendar event not found with id: " + assessmentId);
+        }
+
+        calendarEventService.deleteEvent(calendarEvent.getCalendarEventId());
         assessmentRepository.softDelete(assessmentId);
     }
 
     @Override
-    public AssessmentAssignResponse assignAssessment(AssessmentAssignRequest request) {
+    public List<AssessmentAssignResponse> assignAssessment(AssessmentAssignRequest request) {
         Assessment assessment = assessmentRepository.findById(request.getAssessmentId());
         if (assessment == null) {
             throw new ResourceNotFoundException("Assessment not found with id: " + request.getAssessmentId());
@@ -375,19 +408,30 @@ public class AssessmentServiceImpl implements AssessmentService {
         }
 
         request.getClassroomId().stream().forEach(classroomId -> {
+            Classroom classroom = classroomService.getClassroomById(classroomId);
+            if (classroom == null) {
+                throw new ResourceNotFoundException("Classroom not found with id : " +  classroomId);
+            }
+        });
+
+        request.getClassroomId().stream().forEach(classroomId -> {
             if (assessmentAssignRepository.existsByClassroomIdAndAssessmentId(classroomId, request.getAssessmentId())) {
                 throw new ConflictException("Assessment is already assigned to this classroom");
             }
         });
 
-        if(!request.getClassroomId().equals(MOCKUP_CLASSROOM_ID)){
-            throw new ResourceNotFoundException("Classroom not found with id: " + request.getClassroomId());
-        }
+        List<AssessmentAssignResponse> assessmentAssignResponses = new ArrayList<>();
 
-        AssessmentAssign assessmentAssign = assessmentMapper.toAssignEntity(request);
-        assessmentAssignRepository.insert(assessmentAssign);
+        request.getClassroomId().stream().forEach(classroomId -> {
+            AssessmentAssign assessmentAssign = AssessmentAssign.builder()
+                    .classroomId(classroomId)
+                    .assessmentId(request.getAssessmentId())
+                    .build();
 
-        return assessmentMapper.toAssignResponse(assessmentAssign);
+            assessmentAssignResponses.add(assessmentMapper.toAssignResponse(assessmentAssignRepository.insert(assessmentAssign)));
+        });
+
+        return assessmentAssignResponses;
     }
 
     @Override

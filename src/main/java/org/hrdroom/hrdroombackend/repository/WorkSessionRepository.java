@@ -38,6 +38,13 @@ public interface WorkSessionRepository {
     @ResultMap("WorkSessionMap")
     List<WorkSession> findByUserIdAndAssessmentId(@Param("userId") UUID userId, @Param("assessmentId") UUID assessmentId);
 
+    @Select("SELECT * FROM work_sessions WHERE user_id = #{userId} AND assessment_id = #{assessmentId} AND ended_at IS NULL LIMIT 1")
+    @ResultMap("WorkSessionMap")
+    WorkSession findActiveSessionByUserIdAndAssessmentId(@Param("userId") UUID userId, @Param("assessmentId") UUID assessmentId);
+
+    @Update("UPDATE work_sessions SET ended_at = #{endedAt} WHERE work_session_id = #{workSessionId}")
+    void update(WorkSession workSession);
+
     @Delete("DELETE FROM work_sessions WHERE work_session_id = #{id}")
     void delete(UUID id);
 }

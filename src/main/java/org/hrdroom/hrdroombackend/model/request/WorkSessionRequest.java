@@ -18,9 +18,9 @@ public class WorkSessionRequest {
     @NotNull(message = "assessmentId" + ValidationUtils.Messages.IS_REQUIRED)
     private UUID assessmentId;
 
-    @NotNull(message = "startedAt" + ValidationUtils.Messages.IS_REQUIRED)
-    private Instant startedAt;
-
-    @NotNull(message = "endedAt" + ValidationUtils.Messages.IS_REQUIRED)
-    private Instant endedAt;
+//    @NotNull(message = "startedAt" + ValidationUtils.Messages.IS_REQUIRED)
+//    private Instant startedAt;
+//
+//    @NotNull(message = "endedAt" + ValidationUtils.Messages.IS_REQUIRED)
+//    private Instant endedAt;
 }

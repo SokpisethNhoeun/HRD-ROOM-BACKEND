@@ -20,5 +20,6 @@ public class CalendarEvent {
     private Instant updatedAt;
     private Instant createdAt;
     private UUID userId;
-    private UUID taskId;
+    private UUID assessmentId;
+    private UUID categoryId;
 }
