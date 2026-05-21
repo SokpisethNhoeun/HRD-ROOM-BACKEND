@@ -298,6 +298,17 @@ public class AssessmentServiceImpl implements AssessmentService {
             throw new ForbiddenAccessException("You do not have permission to update this assessment");
         }
 
+        if(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
+                .isBefore(LocalDateTime.now())) {
+            throw new BadRequestException("Due date must be after current date");
+        }
+
+        if(LocalDateTime.ofInstant(request.getStartAt(), ZoneId.systemDefault())
+                .isAfter(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
+                )){
+            throw new BadRequestException("Due date must be after start date");
+        }
+
         Subject subject = subjectRepository.findById(request.getSubjectId());
         if (subject == null || subject.isDeleted()) {
             throw new ResourceNotFoundException("Subject not found with id: " + request.getSubjectId());

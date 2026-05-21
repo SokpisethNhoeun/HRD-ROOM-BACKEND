@@ -180,7 +180,7 @@ public class AuthServiceImpl implements AuthService {
                     .body(form).retrieve()
                     .onStatus(status -> status == HttpStatus.BAD_REQUEST,
                             (request, response) -> {
-                                throw new RuntimeException("Invalid Refresh Token!");
+                                throw new BadRequestException("Invalid Refresh Token!");
                             })
                     .toBodilessEntity();
     }
@@ -268,7 +268,7 @@ public class AuthServiceImpl implements AuthService {
                 .orElseThrow(() -> new ResourceNotFoundException("Invalid email! This email are not registered."));
 
         if (!request.getNewPassword().equals(request.getConfirmNewPassword())) {
-            throw new RuntimeException("The password and confirm new password do not match.");
+            throw new BadRequestException("The password and confirm new password do not match.");
         }
 
         if (isResetPassword) {
@@ -293,7 +293,7 @@ public class AuthServiceImpl implements AuthService {
     public UserResponse getProfile(Authentication authentication) {
 
         if (authentication == null || !(authentication.getPrincipal() instanceof Jwt jwt)) {
-            throw new RuntimeException("Something went wrong. Please login again!");
+            throw new UnAuthorizedAccessException("Something went wrong. Please login again!");
         }
 
         String token = jwt.getTokenValue();
@@ -307,7 +307,7 @@ public class AuthServiceImpl implements AuthService {
                 .retrieve().toEntity(KeycloakUserInfoResponse.class);
 
         if (!response.getStatusCode().is2xxSuccessful()) {
-            throw new RuntimeException("Cannot fetch user information");
+            throw new BadRequestException("Cannot fetch user information");
         }
 
         UserResponse user = userMapper.toUserResponse(response.getBody());
@@ -333,7 +333,7 @@ public class AuthServiceImpl implements AuthService {
                 .toEntity(KeycloakTokenResponse.class);
 
         if(responseEntity.getStatusCode().is4xxClientError()){
-            throw new RuntimeException("Invalid refresh token");
+            throw new BadRequestException("Invalid refresh token");
         }
 
         return loginResponseMapper.toLoginResponse(responseEntity.getBody());
@@ -354,7 +354,7 @@ public class AuthServiceImpl implements AuthService {
                 userKeycloak.tokenManager().getAccessToken();
 
         } catch (Exception e) {
-            throw new RuntimeException("The old password is invalid.");
+            throw new BadRequestException("The old password is invalid.");
         }
     }
 
