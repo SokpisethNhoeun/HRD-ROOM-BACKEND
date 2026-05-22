@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.model.entity.ChatMessage;
 import org.hrdroom.hrdroombackend.model.request.ChatMessageRequest;
+import org.hrdroom.hrdroombackend.model.request.ChatMessageUpdateRequest;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.ChatMessageResponse;
 import org.hrdroom.hrdroombackend.service.ChatMessageService;
@@ -57,5 +58,38 @@ public class ChatController {
         messagingTemplate.convertAndSend("/topic/meeting-room/" + meetingRoomId + "/messages/delete", messageId);
 
         return ResponseEntity.ok(ApiResponse.success("Chat message deleted successfully", null, HttpStatus.OK));
+    }
+
+    @Operation(summary = "edit a chat message")
+    @PutMapping("/{meetingRoomId}/messages/{messageId}")
+    public ResponseEntity<ApiResponse<ChatMessageResponse>> updateMessage(
+            @PathVariable UUID meetingRoomId,
+            @PathVariable UUID messageId,
+            @Valid @RequestBody ChatMessageUpdateRequest request) {
+        ChatMessageResponse updated = chatMessageService.updateMessage(meetingRoomId, messageId, request);
+
+        messagingTemplate.convertAndSend("/topic/meeting-room/" + meetingRoomId + "/messages/update", updated);
+
+        return ResponseEntity.ok(ApiResponse.success("Chat message updated", updated, HttpStatus.OK));
+    }
+
+    @Operation(summary = "fetch a single chat message (useful for reply-quote previews)")
+    @GetMapping("/{meetingRoomId}/messages/{messageId}")
+    public ResponseEntity<ApiResponse<ChatMessageResponse>> getMessageById(
+            @PathVariable UUID meetingRoomId,
+            @PathVariable UUID messageId) {
+        ChatMessageResponse message = chatMessageService.getMessageById(meetingRoomId, messageId);
+        return ResponseEntity.ok(ApiResponse.success("Chat message received", message, HttpStatus.OK));
+    }
+
+    @Operation(summary = "search messages within a meeting room")
+    @GetMapping("/{meetingRoomId}/messages/search")
+    public ResponseEntity<ApiResponse<List<ChatMessageResponse>>> searchMessages(
+            @PathVariable UUID meetingRoomId,
+            @RequestParam String q,
+            @Positive @RequestParam(defaultValue = "1") int page,
+            @Positive @RequestParam(defaultValue = "20") int size) {
+        List<ChatMessageResponse> results = chatMessageService.searchMessages(meetingRoomId, q, page, size);
+        return ResponseEntity.ok(ApiResponse.success("Search results", results, HttpStatus.OK));
     }
 }

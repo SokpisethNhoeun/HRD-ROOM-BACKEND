@@ -16,4 +16,8 @@ import java.util.List;
 public class ReportListResponse {
     private ReportSummaryResponse summary;
     private List<ReportListItemResponse> reports;
+    private long totalElements;
+    private int page;
+    private int size;
+    private int totalPages;
 }

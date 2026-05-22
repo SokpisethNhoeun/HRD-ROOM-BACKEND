@@ -9,15 +9,22 @@ import jakarta.validation.constraints.Positive;
 import jakarta.ws.rs.PathParam;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
+import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomStatus;
+import org.hrdroom.hrdroombackend.model.request.MeetingRoomInviteRequest;
+import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingParticipantResponse;
 import org.hrdroom.hrdroombackend.service.MeetingRoomService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -55,7 +62,61 @@ private  final MeetingRoomService meetingRoomService;
         return ResponseEntity.ok(ApiResponse.success("update meeting room to closed successfully"));
     }
 
+    @Operation(description = "create a meeting room (teacher only)")
+    @PreAuthorize("hasAuthority('teacher')")
+    @PostMapping
+    public ResponseEntity<ApiResponse<MeetingRoom>> createMeetingRoom(@Valid @RequestBody MeetingRoomRequest request) {
+        MeetingRoom room = meetingRoomService.createAndReturnMeetingRoom(request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("meeting room created", room, HttpStatus.CREATED));
+    }
 
+    @Operation(description = "reopen a closed meeting room (assessment owner only)")
+    @PutMapping("/{meetingRoomId}/reopen")
+    public ResponseEntity<ApiResponse<Void>> reopenMeetingRoom(@PathVariable UUID meetingRoomId) {
+        meetingRoomService.reopenMeetingRoom(meetingRoomId);
+        return ResponseEntity.ok(ApiResponse.success("meeting room reopened"));
+    }
 
+    @Operation(description = "join a meeting room")
+    @PostMapping("/{meetingRoomId}/join")
+    public ResponseEntity<ApiResponse<Void>> joinMeetingRoom(@PathVariable UUID meetingRoomId) {
+        meetingRoomService.joinMeetingRoom(meetingRoomId);
+        return ResponseEntity.ok(ApiResponse.success("joined meeting room"));
+    }
 
+    @Operation(description = "leave a meeting room")
+    @PostMapping("/{meetingRoomId}/leave")
+    public ResponseEntity<ApiResponse<Void>> leaveMeetingRoom(@PathVariable UUID meetingRoomId) {
+        meetingRoomService.leaveMeetingRoom(meetingRoomId);
+        return ResponseEntity.ok(ApiResponse.success("left meeting room"));
+    }
+
+    @Operation(description = "list participants of a meeting room")
+    @GetMapping("/{meetingRoomId}/participants")
+    public ResponseEntity<ApiResponse<List<MeetingParticipantResponse>>> getParticipants(@PathVariable UUID meetingRoomId) {
+        List<MeetingParticipantResponse> participants = meetingRoomService.getParticipants(meetingRoomId);
+        return ResponseEntity.ok(ApiResponse.success("participants fetched", participants));
+    }
+
+    @Operation(description = "invite users to a meeting room (assessment owner only)")
+    @PreAuthorize("hasAuthority('teacher')")
+    @PostMapping("/{meetingRoomId}/invite")
+    public ResponseEntity<ApiResponse<Map<String, Integer>>> inviteUsers(
+            @PathVariable UUID meetingRoomId,
+            @Valid @RequestBody MeetingRoomInviteRequest request) {
+        int invited = meetingRoomService.inviteUsers(meetingRoomId, request);
+        return ResponseEntity.ok(ApiResponse.success("users invited", Map.of("invited", invited)));
+    }
+
+    @Operation(description = "list meeting rooms (teacher only) — optional status filter")
+    @PreAuthorize("hasAuthority('teacher')")
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<MeetingRoom>>> listMeetingRooms(
+            @RequestParam(required = false) MeetingRoomStatus status,
+            @Positive @RequestParam(defaultValue = "1") int page,
+            @Positive @RequestParam(defaultValue = "20") int size) {
+        List<MeetingRoom> rooms = meetingRoomService.listMeetingRooms(status, page, size);
+        return ResponseEntity.ok(ApiResponse.success("meeting rooms fetched", rooms));
+    }
 }

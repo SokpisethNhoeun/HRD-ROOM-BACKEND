@@ -7,6 +7,7 @@ import org.hrdroom.hrdroombackend.model.request.TaskBasedReportRequest;
 import org.hrdroom.hrdroombackend.model.response.ReportCreateResponse;
 import org.hrdroom.hrdroombackend.model.response.ReportDetailResponse;
 import org.hrdroom.hrdroombackend.model.response.ReportListResponse;
+import org.hrdroom.hrdroombackend.model.response.ReportSummaryResponse;
 
 import java.util.UUID;
 
@@ -27,4 +28,24 @@ public interface ReportService {
     void deleteReport(UUID reportId);
 
     ReportListResponse getMyReports(ReportType type, int page, int size);
+
+    ReportSummaryResponse getMyReportsSummary();
+
+    ReportListResponse getMyReportsList(ReportType type, int page, int size);
+
+    ReportDetailResponse getReportMeta(UUID reportId);
+
+    Object getReportSummary(UUID reportId);
+
+    Object getReportTopPerformers(UUID reportId);
+
+    Object getReportAtRiskStudents(UUID reportId);
+
+    Object getReportScoreDistribution(UUID reportId);
+
+    Object getReportScoreAnalysis(UUID reportId);
+
+    Object getReportClassComparison(UUID reportId);
+
+    Object getReportSubmissionBreakdownByClass(UUID reportId);
 }
