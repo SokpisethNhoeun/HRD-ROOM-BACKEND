@@ -239,6 +239,8 @@ public class AssessmentServiceImpl implements AssessmentService {
     @Override
     public List<AssessmentResponse> getMyAssessments() {
         UserResponse currentUser = userProfileService.getCurrentUserProfile();
+
+
         List<Assessment> assessments = List.of();
         if (currentUser.getRole().equals(UserRole.TEACHER.getValue())) {
             assessments = assessmentRepository.findByUserId(currentUser.getUserId());
