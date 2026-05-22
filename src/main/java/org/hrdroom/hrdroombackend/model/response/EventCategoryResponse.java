@@ -15,7 +15,6 @@ import java.util.UUID;
 public class EventCategoryResponse {
     private UUID categoryId;
     private String name;
-    private String colorCode;
     private UUID userId;
     private Instant createdAt;
     private Instant updatedAt;

@@ -175,7 +175,6 @@ public class CalendarEventServiceImpl implements CalendarEventService {
                 response.setCategory(EventCategoryResponse.builder()
                         .categoryId(category.getCategoryId())
                         .name(category.getName())
-                        .colorCode(category.getColorCode())
                         .userId(category.getUserId())
                         .createdAt(category.getCreatedAt())
                         .updatedAt(category.getUpdatedAt())
