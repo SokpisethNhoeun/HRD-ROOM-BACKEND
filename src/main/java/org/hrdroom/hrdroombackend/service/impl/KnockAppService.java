@@ -18,6 +18,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Slf4j
 public class KnockAppService {
+
     private final KnockClient knockClient;
 
     public void syncUser(User user) {
