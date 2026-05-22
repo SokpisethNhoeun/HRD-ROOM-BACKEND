@@ -71,6 +71,12 @@ public interface ReportRepository {
     @Select("SELECT COUNT(*) FROM reports WHERE is_deleted = false AND report_type = #{type}::report_type_enum")
     long countByType(@Param("type") ReportType type);
 
+    @Select("SELECT COUNT(*) FROM reports WHERE is_deleted = false AND user_id = #{userId}")
+    long countAllMy(@Param("userId") UUID userId);
+
+    @Select("SELECT COUNT(*) FROM reports WHERE is_deleted = false AND report_type = #{type}::report_type_enum AND user_id = #{userId}")
+    long countByTypeMy(@Param("type") ReportType type, @Param("userId") UUID userId);
+
     @Select("""
         SELECT
             COUNT(*) AS totalReports,

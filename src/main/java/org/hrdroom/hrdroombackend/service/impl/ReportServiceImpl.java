@@ -147,6 +147,11 @@ public class ReportServiceImpl implements ReportService {
 
         ReportSummaryResponse summary = reportRepository.findSummary();
 
+        long totalElements = type == ReportType.ALL
+                ? reportRepository.countAll()
+                : reportRepository.countByType(type);
+        int totalPages = (int) Math.ceil((double) totalElements / safeSize);
+
         List<ReportListItemResponse> items = reports.stream()
                 .map(this::toListItemResponse)
                 .toList();
@@ -154,6 +159,10 @@ public class ReportServiceImpl implements ReportService {
         return ReportListResponse.builder()
                 .summary(summary)
                 .reports(items)
+                .totalElements(totalElements)
+                .page(safePage + 1)
+                .size(safeSize)
+                .totalPages(totalPages)
                 .build();
     }
 
@@ -221,26 +230,97 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportListResponse getMyReports(ReportType type, int page, int size) {
+        ReportListResponse list = getMyReportsList(type, page, size);
+        list.setSummary(getMyReportsSummary());
+        return list;
+    }
+
+    @Override
+    public ReportSummaryResponse getMyReportsSummary() {
+        return reportRepository.findSummary();
+    }
+
+    @Override
+    public ReportListResponse getMyReportsList(ReportType type, int page, int size) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         int safeSize = size <= 0 ? 10 : size;
         int safePage = Math.max(page - 1, 0);
         int offset = safePage * safeSize;
 
-
         List<Report> reports = type == ReportType.ALL
-                ? reportRepository.findAllMy(offset, safeSize,userId)
-                : reportRepository.findByTypeMy(type, offset, safeSize,userId);
+                ? reportRepository.findAllMy(offset, safeSize, userId)
+                : reportRepository.findByTypeMy(type, offset, safeSize, userId);
 
-        ReportSummaryResponse summary = reportRepository.findSummary();
+        long totalElements = type == ReportType.ALL
+                ? reportRepository.countAllMy(userId)
+                : reportRepository.countByTypeMy(type, userId);
+        int totalPages = (int) Math.ceil((double) totalElements / safeSize);
 
         List<ReportListItemResponse> items = reports.stream()
                 .map(this::toListItemResponse)
                 .toList();
 
         return ReportListResponse.builder()
-                .summary(summary)
                 .reports(items)
+                .totalElements(totalElements)
+                .page(safePage + 1)
+                .size(safeSize)
+                .totalPages(totalPages)
                 .build();
+    }
+
+    @Override
+    public ReportDetailResponse getReportMeta(UUID reportId) {
+        Report report = reportRepository.findById(reportId);
+        if (report == null) {
+            throw new ResourceNotFoundException("Report not found: " + reportId);
+        }
+        return toDetailResponse(report, null);
+    }
+
+    @Override
+    public Object getReportSummary(UUID reportId) {
+        return getReportDataPanel(reportId, "summary");
+    }
+
+    @Override
+    public Object getReportTopPerformers(UUID reportId) {
+        return getReportDataPanel(reportId, "topPerformers");
+    }
+
+    @Override
+    public Object getReportAtRiskStudents(UUID reportId) {
+        return getReportDataPanel(reportId, "atRiskStudents");
+    }
+
+    @Override
+    public Object getReportScoreDistribution(UUID reportId) {
+        return getReportDataPanel(reportId, "scoreDistribution");
+    }
+
+    @Override
+    public Object getReportScoreAnalysis(UUID reportId) {
+        return getReportDataPanel(reportId, "scoreAnalysis");
+    }
+
+    @Override
+    public Object getReportClassComparison(UUID reportId) {
+        return getReportDataPanel(reportId, "classComparison");
+    }
+
+    @Override
+    public Object getReportSubmissionBreakdownByClass(UUID reportId) {
+        return getReportDataPanel(reportId, "submissionBreakdownByClass");
+    }
+
+    private Object getReportDataPanel(UUID reportId, String panelKey) {
+        Report report = reportRepository.findById(reportId);
+        if (report == null) {
+            throw new ResourceNotFoundException("Report not found: " + reportId);
+        }
+        Object data = readJson(report.getReportData());
+        if (!(data instanceof Map<?, ?> map)) return null;
+        return map.get(panelKey);
     }
 
     // ---- helpers ----

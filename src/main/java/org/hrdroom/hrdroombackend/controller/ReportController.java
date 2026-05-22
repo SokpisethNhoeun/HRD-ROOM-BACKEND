@@ -13,6 +13,7 @@ import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.ReportCreateResponse;
 import org.hrdroom.hrdroombackend.model.response.ReportDetailResponse;
 import org.hrdroom.hrdroombackend.model.response.ReportListResponse;
+import org.hrdroom.hrdroombackend.model.response.ReportSummaryResponse;
 import org.hrdroom.hrdroombackend.service.ReportService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -102,5 +103,107 @@ public class ReportController {
                 "reportId", reportId
         );
         return ApiResponse.success("Report deleted successfully", payload);
+    }
+
+    // ============================================================
+    // /my panel split endpoints
+    // ============================================================
+
+    @GetMapping("/my/summary")
+    @Operation(summary = "Get the my-reports summary panel")
+    public ApiResponse<ReportSummaryResponse> getMyReportsSummary() {
+        return ApiResponse.success(
+                "My reports summary retrieved successfully",
+                reportService.getMyReportsSummary()
+        );
+    }
+
+    @GetMapping("/my/list")
+    @Operation(summary = "Get the my-reports list panel (paginated, no summary)")
+    public ApiResponse<ReportListResponse> getMyReportsList(
+            @RequestParam(required = false, defaultValue = "ALL") ReportType type,
+            @RequestParam(required = false, defaultValue = "1") int page,
+            @RequestParam(required = false, defaultValue = "10") int size
+    ) {
+        return ApiResponse.success(
+                "My reports list retrieved successfully",
+                reportService.getMyReportsList(type, page, size)
+        );
+    }
+
+    // ============================================================
+    // /{reportId} panel split endpoints
+    // ============================================================
+
+    @GetMapping("/{reportId}/meta")
+    @Operation(summary = "Get report metadata (top-level fields, no reportData)")
+    public ApiResponse<ReportDetailResponse> getReportMeta(@PathVariable UUID reportId) {
+        return ApiResponse.success(
+                "Report metadata retrieved successfully",
+                reportService.getReportMeta(reportId)
+        );
+    }
+
+    @GetMapping("/{reportId}/summary")
+    @Operation(summary = "Get report summary panel")
+    public ApiResponse<Object> getReportSummary(@PathVariable UUID reportId) {
+        return ApiResponse.success(
+                "Report summary retrieved successfully",
+                reportService.getReportSummary(reportId)
+        );
+    }
+
+    @GetMapping("/{reportId}/top-performers")
+    @Operation(summary = "Get report top performers panel")
+    public ApiResponse<Object> getReportTopPerformers(@PathVariable UUID reportId) {
+        return ApiResponse.success(
+                "Report top performers retrieved successfully",
+                reportService.getReportTopPerformers(reportId)
+        );
+    }
+
+    @GetMapping("/{reportId}/at-risk-students")
+    @Operation(summary = "Get report at-risk students panel")
+    public ApiResponse<Object> getReportAtRiskStudents(@PathVariable UUID reportId) {
+        return ApiResponse.success(
+                "Report at-risk students retrieved successfully",
+                reportService.getReportAtRiskStudents(reportId)
+        );
+    }
+
+    @GetMapping("/{reportId}/score-distribution")
+    @Operation(summary = "Get report score distribution panel")
+    public ApiResponse<Object> getReportScoreDistribution(@PathVariable UUID reportId) {
+        return ApiResponse.success(
+                "Report score distribution retrieved successfully",
+                reportService.getReportScoreDistribution(reportId)
+        );
+    }
+
+    @GetMapping("/{reportId}/score-analysis")
+    @Operation(summary = "Get report score analysis panel (multi-class reports)")
+    public ApiResponse<Object> getReportScoreAnalysis(@PathVariable UUID reportId) {
+        return ApiResponse.success(
+                "Report score analysis retrieved successfully",
+                reportService.getReportScoreAnalysis(reportId)
+        );
+    }
+
+    @GetMapping("/{reportId}/class-comparison")
+    @Operation(summary = "Get report class comparison panel (multi-class reports)")
+    public ApiResponse<Object> getReportClassComparison(@PathVariable UUID reportId) {
+        return ApiResponse.success(
+                "Report class comparison retrieved successfully",
+                reportService.getReportClassComparison(reportId)
+        );
+    }
+
+    @GetMapping("/{reportId}/submission-breakdown-by-class")
+    @Operation(summary = "Get report submission breakdown by class panel (multi-class reports)")
+    public ApiResponse<Object> getReportSubmissionBreakdownByClass(@PathVariable UUID reportId) {
+        return ApiResponse.success(
+                "Report submission breakdown by class retrieved successfully",
+                reportService.getReportSubmissionBreakdownByClass(reportId)
+        );
     }
 }
