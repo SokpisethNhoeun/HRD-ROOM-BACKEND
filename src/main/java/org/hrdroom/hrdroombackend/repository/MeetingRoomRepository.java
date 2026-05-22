@@ -37,8 +37,9 @@ UPDATE meeting_rooms SET status = 'CLOSED'::meeting_status_enum WHERE meeting_ro
     @Select("""
   SELECT EXISTS (
     SELECT 1
-    FROM meeting_participant_sessions
-    WHERE meeting_room_id = #{meetingRoomId}
+    FROM meeting_rooms mr
+    JOIN assessment_assigns am
+  ON am.assessment_id = #{assessmentId}
       AND user_id = #{userId}
       AND left_at IS NULL
   )
