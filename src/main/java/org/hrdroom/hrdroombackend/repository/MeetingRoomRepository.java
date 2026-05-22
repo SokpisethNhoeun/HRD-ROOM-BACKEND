@@ -4,7 +4,9 @@ import org.apache.ibatis.annotations.*;
 import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
 import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomStatus;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
+import org.hrdroom.hrdroombackend.model.response.MeetingActiveUserResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingParticipantResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomMemberDetailResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -39,12 +41,16 @@ UPDATE meeting_rooms SET status = 'CLOSED'::meeting_status_enum WHERE meeting_ro
     SELECT 1
     FROM meeting_rooms mr
     JOIN assessment_assigns am
-  ON am.assessment_id = #{assessmentId}
-      AND user_id = #{userId}
-      AND left_at IS NULL
+  ON am.assessment_id = mr.assessment_id
+  JOIN users u
+  ON u.classroom_id = am.classroom_id
+  where  mr.meeting_room_id = #{meetingRoomId}
+      AND u.academic_year_id = #{academicYearId}
+      AND status = 'OPENED'::meeting_status_enum
+      AND u.user_id = #{userId}
   )
   """)
-    boolean isActiveParticipant(@Param("meetingRoomId") UUID meetingRoomId, @Param("userId") UUID userId);
+    boolean canJoinMeetingRoom(@Param("meetingRoomId") UUID meetingRoomId,@Param("academicYearId") UUID academicYearId , @Param("userId") UUID userId);
 
     @Select("""
   SELECT COUNT(*)
@@ -139,4 +145,79 @@ UPDATE meeting_rooms SET status = 'CLOSED'::meeting_status_enum WHERE meeting_ro
 """)
     List<MeetingRoom> listMeetingRooms(@Param("offset") int offset,
                                        @Param("size") int size);
+
+    @Select("""
+    SELECT COUNT(DISTINCT u.user_id)
+    FROM meeting_rooms mr
+    JOIN assessment_assigns am ON am.assessment_id = mr.assessment_id
+    JOIN users u ON u.classroom_id = am.classroom_id
+    WHERE mr.meeting_room_id = #{meetingRoomId}
+""")
+    int countTotalEligibleMembers(@Param("meetingRoomId") UUID meetingRoomId);
+
+    @Results({
+            @Result(property = "userId",       column = "user_id"),
+            @Result(property = "username",     column = "username"),
+            @Result(property = "firstName",    column = "first_name"),
+            @Result(property = "lastName",     column = "last_name"),
+            @Result(property = "profileImage", column = "profile_image"),
+            @Result(property = "classroomName", column = "classroom_id")
+    })
+    @Select("""
+    SELECT DISTINCT u.user_id, u.username, u.first_name, u.last_name, u.profile_image,u.classroom_id
+    FROM meeting_rooms mr
+    JOIN assessment_assigns am ON am.assessment_id = mr.assessment_id
+    JOIN users u ON u.classroom_id = am.classroom_id
+    WHERE mr.meeting_room_id = #{meetingRoomId}
+    ORDER BY u.first_name, u.last_name
+""")
+    List<MeetingRoomMemberDetailResponse> findEligibleMembers(@Param("meetingRoomId") UUID meetingRoomId);
+
+    @Select("""
+    SELECT COUNT(DISTINCT user_id)
+    FROM meeting_participant_sessions
+    WHERE meeting_room_id = #{meetingRoomId}
+      AND left_at IS NULL
+""")
+    int countActiveInRoom(@Param("meetingRoomId") UUID meetingRoomId);
+
+    @Results({
+            @Result(property = "userId",       column = "user_id"),
+            @Result(property = "username",     column = "username"),
+            @Result(property = "firstName",    column = "first_name"),
+            @Result(property = "lastName",     column = "last_name"),
+            @Result(property = "profileImage", column = "profile_image")
+    })
+    @Select("""
+    SELECT DISTINCT u.user_id, u.username, u.first_name, u.last_name, u.profile_image
+    FROM meeting_participant_sessions mps
+    JOIN users u ON u.user_id = mps.user_id
+    WHERE mps.meeting_room_id = #{meetingRoomId}
+      AND mps.left_at IS NULL
+""")
+    List<MeetingActiveUserResponse> findActiveUsers(@Param("meetingRoomId") UUID meetingRoomId);
+
+    @Results({
+            @Result(property = "meetingParticipantSessionId", column = "meeting_participant_session_id"),
+            @Result(property = "userId",        column = "user_id"),
+            @Result(property = "username",      column = "username"),
+            @Result(property = "firstName",     column = "first_name"),
+            @Result(property = "lastName",      column = "last_name"),
+            @Result(property = "profileImage",  column = "profile_image"),
+            @Result(property = "joinedAt",      column = "joined_at"),
+            @Result(property = "leftAt",        column = "left_at")
+    })
+    @Select("""
+    SELECT mps.meeting_participant_session_id,
+           u.user_id, u.username, u.first_name, u.last_name, u.profile_image,
+           mps.joined_at, mps.left_at
+    FROM meeting_participant_sessions mps
+    JOIN users u ON u.user_id = mps.user_id
+    WHERE mps.meeting_room_id = #{meetingRoomId}
+    ORDER BY mps.joined_at DESC
+    LIMIT #{size} OFFSET #{offset}
+""")
+    List<MeetingParticipantResponse> findSessionHistory(@Param("meetingRoomId") UUID meetingRoomId,
+                                                       @Param("offset") int offset,
+                                                       @Param("size") int size);
 }

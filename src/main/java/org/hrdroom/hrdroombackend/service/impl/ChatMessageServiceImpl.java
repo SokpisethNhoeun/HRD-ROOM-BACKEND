@@ -27,7 +27,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final MeetingRoomService meetingRoomService;
     @Override
     public List<ChatMessageResponse> getAllChatMessages(UUID roomId, int page, int size) {
-        if (!meetingRoomService.isActiveParticipant(roomId)){
+        if (meetingRoomService.canJoinMeetingRoom(roomId)){
             throw new BadRequestException("you don't have permission to meeting room");
         }
         int offset = (page - 1) * size;
@@ -38,7 +38,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     public ChatMessageResponse createMessage(UUID roomId, ChatMessageRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
 
-        if (!meetingRoomService.isActiveParticipant(roomId)) {
+        if (meetingRoomService.canJoinMeetingRoom(roomId)) {
             throw new BadRequestException("You don't have permission to meeting room");
         }
 
@@ -64,7 +64,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
     @Override
     public ChatMessageResponse getMessageById(UUID roomId,UUID messageId) {
-        if (!meetingRoomService.isActiveParticipant(roomId)){
+        if (meetingRoomService.canJoinMeetingRoom(roomId)){
             throw new NotFoundException("you don't have permission to meeting room");
         }
         ChatMessageResponse message = chatMessageRepository.getMessageById(roomId,messageId);
@@ -78,7 +78,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     public ChatMessageResponse updateMessage(UUID roomId, UUID messageId, ChatMessageUpdateRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
 
-        if (!meetingRoomService.isActiveParticipant(roomId)) {
+        if (meetingRoomService.canJoinMeetingRoom(roomId)) {
             throw new BadRequestException("You don't have permission to meeting room");
         }
 
@@ -101,7 +101,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
     @Override
     public List<ChatMessageResponse> searchMessages(UUID roomId, String q, int page, int size) {
-        if (!meetingRoomService.isActiveParticipant(roomId)) {
+        if (meetingRoomService.canJoinMeetingRoom(roomId)) {
             throw new BadRequestException("you don't have permission to meeting room");
         }
         if (q == null || q.isBlank()) {
