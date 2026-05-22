@@ -1,3 +1,7 @@
+-- Clean PostgreSQL schema
+-- All schema columns are defined in CREATE TABLE statements.
+-- classroom_id and academic_year_id are external-service identifiers and intentionally have no local FK.
+
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- =========================
@@ -88,6 +92,7 @@ CREATE TABLE users (
                        updated_at TIMESTAMPTZ NOT NULL DEFAULT current_timestamp,
                        role_id UUID NOT NULL,
                        classroom_id UUID,
+                       academic_year_id UUID,
 
                        CONSTRAINT fk_users_role
                            FOREIGN KEY (role_id)
@@ -148,7 +153,7 @@ CREATE TABLE assessment_resources (
                                       file_name VARCHAR(255) NOT NULL,
                                       resources_url TEXT NOT NULL,
                                       mime_type VARCHAR(100) NOT NULL,
-                                      file_size_bytes INTEGER,
+                                      file_size_bytes BIGINT,
                                       resource_type resource_type_enum NOT NULL,
                                       updated_at TIMESTAMPTZ NOT NULL DEFAULT current_timestamp,
                                       created_at TIMESTAMPTZ NOT NULL DEFAULT current_timestamp,
@@ -229,6 +234,7 @@ CREATE TABLE submission_resources (
                                       file_name VARCHAR(255) NOT NULL,
                                       resource_url TEXT NOT NULL,
                                       mime_type VARCHAR(100) NOT NULL,
+                                      file_size_bytes BIGINT,
                                       updated_at TIMESTAMPTZ NOT NULL DEFAULT current_timestamp,
                                       uploaded_at TIMESTAMPTZ NOT NULL,
                                       submission_id UUID NOT NULL,
@@ -447,7 +453,7 @@ CREATE TABLE reports (
                              CHECK (
                                  (report_type = 'ASSESSMENT' AND assessment_id IS NOT NULL) OR
                                  (report_type = 'CLASS'      AND assessment_id IS NULL)
-                             )
+                                 )
 );
 
 CREATE TABLE report_classrooms (
@@ -495,21 +501,6 @@ CREATE TABLE subject_details (
                                          REFERENCES users(user_id)
 );
 
-ALTER TABLE users ADD academic_year_id UUID;
-
-insert into roles values
-                      (default, 'teacher', 'teacher role'),
-                      (default, 'student', 'student role');
-
-
-insert into subjects (subject_name, description) values
-                                                     ('Java', 'Java Programming Language'),
-                                                     ('Web', 'Web Development Fundamentals'),
-                                                     ('Database', 'Database Management Systems'),
-                                                     ('Spring Boot', 'Spring Boot Framework');
-
-
-
 CREATE OR REPLACE VIEW chat_message_view AS
 SELECT
     cm.chat_message_id,
@@ -541,8 +532,4 @@ SELECT
 FROM chat_mentions cmt
          JOIN users mentioned
               ON mentioned.user_id = cmt.user_id;
-ALTER TABLE submission_resources ADD file_size_bytes DECIMAL;
-ALTER TABLE assessment_resources DROP file_size_bytes;
-ALTER TABLE assessment_resources ADD file_size_bytes DECIMAL;
 
-ALTER TABLE users ADD COLUMN classroom_id uuid;

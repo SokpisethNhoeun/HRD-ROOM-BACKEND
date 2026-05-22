@@ -68,27 +68,65 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     public TeacherDashboardResponse getTeacherDashboard() {
+        return new TeacherDashboardResponse(
+                getTeacherSummary(),
+                getTeacherSubmissionTrend(),
+                getTeacherRecentTasks(),
+                getTeacherStudentProgress(),
+                getTeacherCurrentTasks(),
+                getTeacherReminder()
+        );
+    }
+
+    @Override
+    public TeacherSummaryResponse getTeacherSummary() {
+        TeacherContext ctx = loadTeacherContext();
+        return buildTeacherSummary(ctx.academicYearId());
+    }
+
+    @Override
+    public SubmissionTrendResponse getTeacherSubmissionTrend() {
+        TeacherContext ctx = loadTeacherContext();
+        return buildSubmissionTrend(dashboardRepository.findTeacherWeeklyTrend(
+                ctx.academicYearId(), ctx.week().start(), ctx.week().end()));
+    }
+
+    @Override
+    public List<RecentTaskResponse> getTeacherRecentTasks() {
+        TeacherContext ctx = loadTeacherContext();
+        return buildRecentTasks(dashboardRepository.findRecentTasksByAcademicYear(
+                ctx.academicYearId(), RECENT_TASKS_LIMIT));
+    }
+
+    @Override
+    public List<StudentProgressResponse> getTeacherStudentProgress() {
+        TeacherContext ctx = loadTeacherContext();
+        return buildStudentProgress(dashboardRepository.findAtRiskStudentsInAcademicYear(
+                ctx.academicYearId(), AT_RISK_STUDENTS_LIMIT));
+    }
+
+    @Override
+    public List<CurrentTaskResponse> getTeacherCurrentTasks() {
+        TeacherContext ctx = loadTeacherContext();
+        return buildCurrentTasks(dashboardRepository.findCurrentTasksByAcademicYear(
+                ctx.academicYearId(), CURRENT_TASKS_LIMIT));
+    }
+
+    @Override
+    public ReminderResponse getTeacherReminder() {
+        TeacherContext ctx = loadTeacherContext();
+        return buildReminder(dashboardRepository.findReminderForAcademicYear(ctx.academicYearId()));
+    }
+
+    private TeacherContext loadTeacherContext() {
         UserResponse me = userAuthenticated.getCurrentUser();
         User user = userRepository.findUserById(me.getUserId());
         if (user == null) {
             throw new ResourceNotFoundException("Teacher not found");
         }
         UUID academicYearId = resolveAcademicYearId(me, user);
-
         WeekRange week = currentIsoWeek(user.getTimeZone());
-
-        TeacherSummaryResponse summary = buildTeacherSummary(academicYearId);
-        SubmissionTrendResponse trend = buildSubmissionTrend(
-                dashboardRepository.findTeacherWeeklyTrend(academicYearId, week.start(), week.end()));
-        List<RecentTaskResponse> recentTasks = buildRecentTasks(
-                dashboardRepository.findRecentTasksByAcademicYear(academicYearId, RECENT_TASKS_LIMIT));
-        List<CurrentTaskResponse> currentTasks = buildCurrentTasks(
-                dashboardRepository.findCurrentTasksByAcademicYear(academicYearId, CURRENT_TASKS_LIMIT));
-        List<StudentProgressResponse> studentProgress = buildStudentProgress(
-                dashboardRepository.findAtRiskStudentsInAcademicYear(academicYearId, AT_RISK_STUDENTS_LIMIT));
-        ReminderResponse reminder = buildReminder(dashboardRepository.findReminderForAcademicYear(academicYearId));
-
-        return new TeacherDashboardResponse(summary, trend, recentTasks, studentProgress, currentTasks, reminder);
+        return new TeacherContext(academicYearId, week);
     }
 
     private TeacherSummaryResponse buildTeacherSummary(UUID academicYearId) {
@@ -190,6 +228,55 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     public StudentDashboardResponse getStudentDashboard() {
+        return new StudentDashboardResponse(
+                getStudentInfo(),
+                getStudentSummary(),
+                getStudentSubmissionTrendsDonut(),
+                getStudentSubmissionTrend(),
+                getStudentWeeklyVsRequiredProgress(),
+                getStudentActivityLogs()
+        );
+    }
+
+    @Override
+    public StudentInfoResponse getStudentInfo() {
+        StudentContext ctx = loadStudentContext();
+        return buildStudentInfo(ctx.user());
+    }
+
+    @Override
+    public StudentSummaryResponse getStudentSummary() {
+        StudentContext ctx = loadStudentContext();
+        return buildStudentSummary(ctx.userId(), ctx.academicYearId());
+    }
+
+    @Override
+    public SubmissionDonutResponse getStudentSubmissionTrendsDonut() {
+        StudentContext ctx = loadStudentContext();
+        return buildStudentDonut(ctx.userId(), ctx.academicYearId());
+    }
+
+    @Override
+    public SubmissionTrendResponse getStudentSubmissionTrend() {
+        StudentContext ctx = loadStudentContext();
+        return buildSubmissionTrend(dashboardRepository.findStudentWeeklyTrend(
+                ctx.userId(), ctx.academicYearId(), ctx.week().start(), ctx.week().end()));
+    }
+
+    @Override
+    public WeeklyVsRequiredResponse getStudentWeeklyVsRequiredProgress() {
+        StudentContext ctx = loadStudentContext();
+        StudentInfoResponse info = buildStudentInfo(ctx.user());
+        return buildWeeklyVsRequired(ctx.userId(), ctx.academicYearId(), ctx.week(), info);
+    }
+
+    @Override
+    public List<ActivityLogResponse> getStudentActivityLogs() {
+        StudentContext ctx = loadStudentContext();
+        return activityLogService.getActivityLogs(ctx.userId(), ACTIVITY_LOGS_LIMIT);
+    }
+
+    private StudentContext loadStudentContext() {
         UserResponse me = userAuthenticated.getCurrentUser();
         UUID userId = me.getUserId();
         User user = userRepository.findUserById(userId);
@@ -198,16 +285,7 @@ public class DashboardServiceImpl implements DashboardService {
         }
         UUID academicYearId = resolveAcademicYearId(me, user);
         WeekRange week = currentIsoWeek(user.getTimeZone());
-
-        StudentInfoResponse studentInfo = buildStudentInfo(user);
-        StudentSummaryResponse summary = buildStudentSummary(userId, academicYearId);
-        SubmissionDonutResponse donut = buildStudentDonut(userId, academicYearId);
-        SubmissionTrendResponse trend = buildSubmissionTrend(
-                dashboardRepository.findStudentWeeklyTrend(userId, academicYearId, week.start(), week.end()));
-        WeeklyVsRequiredResponse weekly = buildWeeklyVsRequired(userId, academicYearId, week, studentInfo);
-        List<ActivityLogResponse> activityLogs = activityLogService.getActivityLogs(userId, ACTIVITY_LOGS_LIMIT);
-
-        return new StudentDashboardResponse(studentInfo, summary, donut, trend, weekly, activityLogs);
+        return new StudentContext(userId, academicYearId, week, user);
     }
 
     private StudentInfoResponse buildStudentInfo(User user) {
@@ -403,4 +481,6 @@ public class DashboardServiceImpl implements DashboardService {
 
     private record ClassroomMeta(String name, String abbre) {}
     private record WeekRange(Instant start, Instant end) {}
+    private record TeacherContext(UUID academicYearId, WeekRange week) {}
+    private record StudentContext(UUID userId, UUID academicYearId, WeekRange week, User user) {}
 }
