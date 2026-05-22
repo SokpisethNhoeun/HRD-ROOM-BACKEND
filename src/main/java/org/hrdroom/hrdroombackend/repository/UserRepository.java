@@ -10,15 +10,18 @@ import java.util.UUID;
 @Mapper
 public interface UserRepository {
 
+    @Results({
+            @Result(property = "userId", column = "user_id"),
+            @Result(property = "birthdate", column = "dob"),
+            @Result(property = "academicYearId", column = "academic_year_id"),
+            @Result(property = "roleId", column = "role_id"),
+            @Result(property = "classroomId", column = "classroom_id"),
+            @Result(property = "keycloakUserId", column = "keycloak_user_id")
+    })
     @Select("""
     SELECT * FROM users u JOIN roles r ON u.role_id = r.role_id
     WHERE u.user_id = #{userId}
     """)
-    @Result(property = "birthdate", column = "dob")
-    @Result(property = "academicYearId", column = "academic_year_id")
-    @Result(property = "roleId", column = "role_id")
-    @Result(property = "classroomId", column = "classroom_id")
-    @Result(property = "keycloakUserId", column = "keycloak_user_id")
     User findUserById(UUID userId);
 
     @Results({
@@ -35,12 +38,15 @@ public interface UserRepository {
     """)
     List<User> findStudentsByClassroomId(UUID classroomId);
 
+    @Results({
+            @Result(property = "userId", column = "user_id"),
+            @Result(property = "birthdate", column = "dob"),
+            @Result(property = "academicYearId", column = "academic_year_id")
+    })
     @Select("""
     SELECT * FROM users u JOIN roles r ON u.role_id = r.role_id
     WHERE u.user_id = #{userId}
     """)
-    @Result(property = "birthdate", column = "dob")
-    @Result(property = "academicYearId", column = "academic_year_id")
     User findUserByInternalId(UUID userId);
 
     @Update("""
@@ -62,20 +68,26 @@ public interface UserRepository {
     """)
     void updateUserProfileImage(@Param("userId") UUID userId, @Param("url") String url);
 
-    @Result(property = "birthdate", column = "dob")
-    @Result(property = "academicYearId", column = "academic_year_id")
-    @Result(property = "keycloakUserId", column = "keycloak_user_id")
+    @Results({
+            @Result(property = "userId", column = "user_id"),
+            @Result(property = "birthdate", column = "dob"),
+            @Result(property = "academicYearId", column = "academic_year_id"),
+            @Result(property = "keycloakUserId", column = "keycloak_user_id")
+    })
     @Select("SELECT * FROM users WHERE keycloak_user_id = #{keycloakUserId}")
     User findByKeycloakUserId(UUID keycloakUserId);
 
-    @Result(property = "birthdate", column = "dob")
-    @Result(property = "academicYearId", column = "academic_year_id")
-    @Result(property = "keycloakUserId", column = "keycloak_user_id")
+    @Results({
+            @Result(property = "userId", column = "user_id"),
+            @Result(property = "birthdate", column = "dob"),
+            @Result(property = "academicYearId", column = "academic_year_id"),
+            @Result(property = "keycloakUserId", column = "keycloak_user_id")
+    })
     @Select("SELECT * FROM users WHERE email = #{email}")
     User findByEmail(String email);
 
     @Insert("""
-    INSERT INTO users (keycloak_user_id, username, first_name, last_name, email, gender, dob, address, profile_image, is_verified, role_id, time_zone, last_login_at, academic_year_id,classroom_id)
+    INSERT INTO users (keycloak_user_id, username, first_name, last_name, email, gender, dob, address, profile_image, is_verified, role_id, time_zone, last_login_at, academic_year_id, classroom_id)
     VALUES (#{keycloakUserId}, #{username}, #{firstName}, #{lastName}, #{email}, UPPER(#{gender})::gender_enum, #{birthdate}, #{address}, #{profileImage}, #{isVerified}, #{roleId}, #{timeZone}, CURRENT_TIMESTAMP, #{academicYearId}, #{classroomId})
     """)
     @Options(useGeneratedKeys = true, keyProperty = "userId")

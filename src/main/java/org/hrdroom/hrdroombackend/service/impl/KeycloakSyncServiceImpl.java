@@ -28,8 +28,8 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
     private final Keycloak adminClient;
     private final KeycloakConfig keycloakConfig;
     private final UserRepository userRepository;
-    private final UserMapper userMapper;
     private final RoleRepository roleRepository;
+    private final KnockAppService knockAppService;
 
     private KeycloakSyncService self;
 
@@ -131,12 +131,16 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
             userRepository.insertUser(user);
             log.debug("Inserted new user from Keycloak: {}", user.getEmail());
         } else if (foundByEmail) {
+            user.setUserId(existingUser.getUserId());
             userRepository.updateUserByEmail(user);
             log.debug("Updated existing user (by email) from Keycloak: {}", user.getEmail());
         } else {
+            user.setUserId(existingUser.getUserId());
             userRepository.updateUserByEmail(user); // Both methods now use email or we can use email as it's unique
             log.debug("Updated existing user (by Keycloak ID) from Keycloak: {}", user.getEmail());
         }
+
+        knockAppService.syncUser(user);
     }
 
     @Override
