@@ -5,6 +5,7 @@ import org.hrdroom.hrdroombackend.mapper.ClassroomMapper;
 import org.hrdroom.hrdroombackend.model.entity.Classroom;
 import org.hrdroom.hrdroombackend.service.AcademicYearService;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
+import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.mapper.AcademicYearMapper;
 import org.hrdroom.hrdroombackend.mapper.UserMapper;
@@ -53,23 +54,43 @@ public class UserProfileServiceImpl implements UserProfileService {
     @Override
     public UserResponse getUserById(UUID userId) {
 
-        User user = userRepository.findUserById(userId);
+        UserResponse currentUser = userAuthenticated.getCurrentUser();
+        User targetUser = userRepository.findUserById(userId);
 
-        if (user == null) {
+        if (targetUser == null) {
             throw new ResourceNotFoundException("User not found");
         }
 
-        UserResponse userResponse = userMapper.toUserResponse(user);
+        // Access Control Logic
+        if (currentUser.getRole().equals("student")) {
+            // A student can see their own profile
+            boolean isSelf = currentUser.getUserId().equals(userId);
+            
+            // A student can see any teacher's profile
+            String targetRole = roleRepository.findRoleNameById(targetUser.getRoleId());
+            boolean isTargetTeacher = "teacher".equalsIgnoreCase(targetRole);
+            
+            // A student can see other students in the same classroom
+            boolean sameClassroom = currentUser.getClassroom() != null && 
+                                   currentUser.getClassroom().getClassroomId() != null && 
+                                   currentUser.getClassroom().getClassroomId().equals(targetUser.getClassroomId());
+
+            if (!isSelf && !isTargetTeacher && !sameClassroom) {
+                throw new ForbiddenAccessException("You do not have permission to view this profile");
+            }
+        }
+
+        UserResponse userResponse = userMapper.toUserResponse(targetUser);
 
         if(userResponse.getRole() == null) {
-            userResponse.setRole(roleRepository.findRoleNameById(user.getRoleId()));
+            userResponse.setRole(roleRepository.findRoleNameById(targetUser.getRoleId()));
         }
 
         if(userResponse.getActiveAcademicYearId().getName() == null || userResponse.getActiveAcademicYearId().getGeneration() == null) {
 
             AcademicYear academicYear = academicYearService.getActiveAcademicYear();
             userResponse.setActiveAcademicYearId(academicYearMapper.ToActiveAcademicYearResponse(academicYear));
-            Classroom classroom = classroomService.getClassroomById(user.getClassroomId());
+            Classroom classroom = classroomService.getClassroomById(targetUser.getClassroomId());
 
             if(classroom == null) classroom = new Classroom();
 
@@ -77,7 +98,7 @@ public class UserProfileServiceImpl implements UserProfileService {
 
         }
 
-        userResponse.setFullName(user.getFullName());
+        userResponse.setFullName(targetUser.getFullName());
 
         return userResponse;
     }

@@ -3,6 +3,8 @@ package org.hrdroom.hrdroombackend.utils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
+import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
+import org.hrdroom.hrdroombackend.exception.UnAuthorizedAccessException;
 import org.hrdroom.hrdroombackend.model.entity.AcademicYear;
 import org.hrdroom.hrdroombackend.model.response.ActiveAcademicYearResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
@@ -80,7 +82,7 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
         String email = extractEmail(jwt);
 
         if (email == null || email.isBlank()) {
-            throw new RuntimeException("Email not found in JWT");
+            throw new UnAuthorizedAccessException("Email not found in JWT");
         }
 
         List<UserRepresentation> users = adminClient.realm(keycloakConfig.getRealm())
@@ -88,7 +90,7 @@ public class UserResponseJwtConverter implements Converter<Jwt, UserResponse> {
                 .searchByEmail(email, true);
 
         if (users == null || users.isEmpty()) {
-            throw new RuntimeException("User not found with email: " + email);
+            throw new ResourceNotFoundException("User not found with email: " + email);
         }
 
         UserRepresentation user = users.getFirst();

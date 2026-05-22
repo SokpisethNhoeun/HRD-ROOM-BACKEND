@@ -1,6 +1,7 @@
 package org.hrdroom.hrdroombackend.exception;
 
 import com.fasterxml.jackson.core.JsonParseException;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import feign.FeignException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -34,6 +35,15 @@ import java.time.Instant;
 @RestControllerAdvice
 @Slf4j
 public class GlobalException {
+
+    @ExceptionHandler(JsonProcessingException.class)
+    public ResponseEntity<ApiResponse<Void>> handleJsonProcessingException(
+            JsonProcessingException e,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("Malformed JSON in request: " + e.getOriginalMessage(), HttpStatus.BAD_REQUEST, request));
+    }
 
     @ExceptionHandler(TooManyRequestsException.class)
     public ResponseEntity<ApiResponse<Void>> handleTooManyRequestsException(
