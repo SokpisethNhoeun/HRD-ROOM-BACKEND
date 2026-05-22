@@ -31,4 +31,5 @@ public class UserResponse {
     private String role;
     private ActiveAcademicYearResponse activeAcademicYearId;
     private ClassroomProfileResponse classroom;
+    private String knockUserToken;
 }

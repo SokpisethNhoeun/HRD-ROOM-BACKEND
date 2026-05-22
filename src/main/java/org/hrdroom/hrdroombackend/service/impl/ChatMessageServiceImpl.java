@@ -1,5 +1,7 @@
 package org.hrdroom.hrdroombackend.service.impl;
 
+import app.knock.api.core.JsonValue;
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.exception.BadRequestException;
@@ -13,10 +15,7 @@ import org.hrdroom.hrdroombackend.service.MeetingRoomService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.stereotype.Service;
 
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +23,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatMessageRepository chatMessageRepository;
     private final UserAuthenticated userAuthenticated;
     private final MeetingRoomService meetingRoomService;
+
     @Override
     public List<ChatMessageResponse> getAllChatMessages(UUID roomId, int page, int size) {
         if (!meetingRoomService.isActiveParticipant(roomId)){
@@ -46,12 +46,14 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
         if (request.getMentionUserIds() != null && !request.getMentionUserIds().isEmpty()) {
             Set<UUID> mentionUserIds = new HashSet<>(request.getMentionUserIds());
+            List<String> recipients = new java.util.ArrayList<>();
 
             for (UUID mentionUserId : mentionUserIds) {
                 chatMessageRepository.createMention(
                         chatMessage.getChatMessageId(),
                         mentionUserId
                 );
+                recipients.add(mentionUserId.toString());
             }
         }
 
