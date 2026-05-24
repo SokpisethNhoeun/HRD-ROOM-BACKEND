@@ -20,7 +20,7 @@ public class CalendarEventResponse {
     private String description;
     private Instant startAt;
     private Instant endAt;
-    private UUID userId;
+    private UUID createdBy;
     private UUID assessmentId;
     private EventCategoryResponse category;
 }

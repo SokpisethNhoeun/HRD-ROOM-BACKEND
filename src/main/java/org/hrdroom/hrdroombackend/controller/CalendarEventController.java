@@ -42,8 +42,8 @@ public class CalendarEventController {
     @GetMapping("/my")
     @Operation(summary = "Get current user's calendar events")
     public ApiResponse<List<CalendarEventResponse>> getMyEvents(
-            @RequestParam(value = "class", required = false) String className,
-            @RequestParam("timelines") CalendarEventTimelines timelines
+            @RequestParam(value = "className", required = false) String className,
+            @RequestParam(value = "timelines", required = false) CalendarEventTimelines timelines
     ) {
         List<CalendarEventResponse> response = calendarEventService.getMyEvents(className, timelines);
         return ApiResponse.success("Calendar events retrieved successfully", response);

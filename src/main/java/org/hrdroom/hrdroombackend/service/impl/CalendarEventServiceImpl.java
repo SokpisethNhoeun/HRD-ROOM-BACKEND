@@ -1,13 +1,16 @@
 package org.hrdroom.hrdroombackend.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.mapper.CalendarEventMapper;
 import org.hrdroom.hrdroombackend.model.entity.CalendarEvent;
+import org.hrdroom.hrdroombackend.model.entity.EventCategory;
 import org.hrdroom.hrdroombackend.model.enumeration.calendarEvent.CalendarEventTimelines;
 import org.hrdroom.hrdroombackend.model.request.CalendarEventRequest;
 import org.hrdroom.hrdroombackend.model.response.CalendarEventResponse;
+import org.hrdroom.hrdroombackend.model.response.ClassroomProfileResponse;
 import org.hrdroom.hrdroombackend.model.response.EventCategoryResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.repository.CalendarEventRepository;
@@ -23,10 +26,12 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.TemporalField;
 import java.time.temporal.WeekFields;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CalendarEventServiceImpl implements CalendarEventService {
@@ -85,10 +90,11 @@ public class CalendarEventServiceImpl implements CalendarEventService {
         if (className != null && !className.isBlank()) {
             classroomId = classroomService.getClassrooms().stream()
                     .filter(c -> className.equalsIgnoreCase(c.getClassName()))
-                    .map(org.hrdroom.hrdroombackend.model.response.ClassroomProfileResponse::getClassroomId)
+                    .map(ClassroomProfileResponse::getClassroomId)
                     .findFirst()
                     .orElse(null);
-            
+
+            log.info("Classroom id {} found", classroomId);
             if (classroomId == null) {
                 return List.of();
             }
@@ -96,7 +102,7 @@ public class CalendarEventServiceImpl implements CalendarEventService {
 
         final UUID finalClassroomId = classroomId;
 
-        return events.stream()
+        List<CalendarEventResponse> responses = events.stream()
                 .filter(event -> {
                     if (timelines != null) {
                         ZonedDateTime eventStart = event.getStartAt().atZone(ZoneId.systemDefault());
@@ -121,12 +127,14 @@ public class CalendarEventServiceImpl implements CalendarEventService {
                         }
                         return assessmentAssignRepository.existsByClassroomIdAndAssessmentId(finalClassroomId, event.getAssessmentId());
                     }
-                    
+
                     return true;
                 })
                 .map(calendarEventMapper::toResponse)
                 .map(this::enrichWithCategory)
                 .toList();
+
+        return responses;
     }
 
     @Transactional
@@ -170,16 +178,17 @@ public class CalendarEventServiceImpl implements CalendarEventService {
     private CalendarEventResponse enrichWithCategory(CalendarEventResponse response) {
         CalendarEvent event = calendarEventRepository.findById(response.getCalendarEventId());
         if (event != null && event.getCategoryId() != null) {
-            org.hrdroom.hrdroombackend.model.entity.EventCategory category = eventCategoryRepository.findById(event.getCategoryId());
+            EventCategory category = eventCategoryRepository.findById(event.getCategoryId());
             if (category != null) {
                 response.setCategory(EventCategoryResponse.builder()
                         .categoryId(category.getCategoryId())
                         .name(category.getName())
-                        .userId(category.getUserId())
-                        .createdAt(category.getCreatedAt())
-                        .updatedAt(category.getUpdatedAt())
                         .build());
             }
+        }else{
+            response.setCategory(EventCategoryResponse.builder()
+                    .name("ASSESSMENT")
+                    .build());
         }
         return response;
     }

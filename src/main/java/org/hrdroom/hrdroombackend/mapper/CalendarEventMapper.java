@@ -12,6 +12,7 @@ import java.util.List;
 public interface CalendarEventMapper {
 
     @Mapping(target = "category", ignore = true)
+    @Mapping(target = "createdBy", source = "userId")
     CalendarEventResponse toResponse(CalendarEvent calendarEvent);
 
     List<CalendarEventResponse> toResponseList(List<CalendarEvent> calendarEvents);
