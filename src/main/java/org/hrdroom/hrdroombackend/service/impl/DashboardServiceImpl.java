@@ -81,41 +81,41 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     public TeacherSummaryResponse getTeacherSummary() {
         TeacherContext ctx = loadTeacherContext();
-        return buildTeacherSummary(ctx.academicYearId());
+        return buildTeacherSummary(ctx.teacherId());
     }
 
     @Override
     public SubmissionTrendResponse getTeacherSubmissionTrend() {
         TeacherContext ctx = loadTeacherContext();
         return buildSubmissionTrend(dashboardRepository.findTeacherWeeklyTrend(
-                ctx.academicYearId(), ctx.week().start(), ctx.week().end()));
+                ctx.teacherId(), ctx.week().start(), ctx.week().end()));
     }
 
     @Override
     public List<RecentTaskResponse> getTeacherRecentTasks() {
         TeacherContext ctx = loadTeacherContext();
         return buildRecentTasks(dashboardRepository.findRecentTasksByAcademicYear(
-                ctx.academicYearId(), RECENT_TASKS_LIMIT));
+                ctx.teacherId(), RECENT_TASKS_LIMIT));
     }
 
     @Override
     public List<StudentProgressResponse> getTeacherStudentProgress() {
         TeacherContext ctx = loadTeacherContext();
         return buildStudentProgress(dashboardRepository.findAtRiskStudentsInAcademicYear(
-                ctx.academicYearId(), AT_RISK_STUDENTS_LIMIT));
+                ctx.teacherId(), AT_RISK_STUDENTS_LIMIT));
     }
 
     @Override
     public List<CurrentTaskResponse> getTeacherCurrentTasks() {
         TeacherContext ctx = loadTeacherContext();
         return buildCurrentTasks(dashboardRepository.findCurrentTasksByAcademicYear(
-                ctx.academicYearId(), CURRENT_TASKS_LIMIT));
+                ctx.teacherId(), CURRENT_TASKS_LIMIT));
     }
 
     @Override
     public ReminderResponse getTeacherReminder() {
         TeacherContext ctx = loadTeacherContext();
-        return buildReminder(dashboardRepository.findReminderForAcademicYear(ctx.academicYearId()));
+        return buildReminder(dashboardRepository.findReminderForAcademicYear(ctx.teacherId()));
     }
 
     private TeacherContext loadTeacherContext() {
@@ -124,13 +124,12 @@ public class DashboardServiceImpl implements DashboardService {
         if (user == null) {
             throw new ResourceNotFoundException("Teacher not found");
         }
-        UUID academicYearId = resolveAcademicYearId(me, user);
         WeekRange week = currentIsoWeek(user.getTimeZone());
-        return new TeacherContext(academicYearId, week);
+        return new TeacherContext(me.getUserId(), week);
     }
 
-    private TeacherSummaryResponse buildTeacherSummary(UUID academicYearId) {
-        Map<String, Object> row = dashboardRepository.findTeacherSummary(academicYearId);
+    private TeacherSummaryResponse buildTeacherSummary(UUID teacherId) {
+        Map<String, Object> row = dashboardRepository.findTeacherSummary(teacherId);
         int totalTasks = asInt(row, "total_tasks");
         int expected   = asInt(row, "expected_count");
         int submitted  = asInt(row, "submitted_count");
@@ -481,6 +480,6 @@ public class DashboardServiceImpl implements DashboardService {
 
     private record ClassroomMeta(String name, String abbre) {}
     private record WeekRange(Instant start, Instant end) {}
-    private record TeacherContext(UUID academicYearId, WeekRange week) {}
+    private record TeacherContext(UUID teacherId, WeekRange week) {}
     private record StudentContext(UUID userId, UUID academicYearId, WeekRange week, User user) {}
 }
