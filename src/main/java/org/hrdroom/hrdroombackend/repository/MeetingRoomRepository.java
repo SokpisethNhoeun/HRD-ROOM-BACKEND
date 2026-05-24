@@ -46,7 +46,7 @@ UPDATE meeting_rooms SET status = 'CLOSED'::meeting_status_enum WHERE meeting_ro
   ON u.classroom_id = am.classroom_id
   where  mr.meeting_room_id = #{meetingRoomId}
       AND u.academic_year_id = #{academicYearId}
-      AND status = 'OPENED'::meeting_status_enum
+      AND mr.status = 'OPENED'::meeting_status_enum
       AND u.user_id = #{userId}
   )
   """)
