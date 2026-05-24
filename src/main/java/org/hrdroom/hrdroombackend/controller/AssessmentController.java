@@ -11,6 +11,7 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
 import jakarta.validation.Validator;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
 import org.hrdroom.hrdroombackend.model.enumeration.AssessmentStatus;
@@ -29,18 +30,20 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-@SecurityRequirement(name = "bearerAuth")
+
 @RestController
 @RequestMapping("/api/v1/assessments")
 @RequiredArgsConstructor
 @Tag(name = "Assessment Management", description = "Endpoints for managing assessments")
 @SecurityRequirement(name = "bearerAuth")
+@Validated
 public class AssessmentController {
 
     private final AssessmentService assessmentService;
@@ -52,8 +55,8 @@ public class AssessmentController {
     @GetMapping
     @Operation(summary = "Get all assessment data")
     public ApiResponse<List<AssessmentResponse>> getAllAssessment(
-            @RequestParam(required = false, defaultValue = "1") Integer page,
-            @RequestParam(required = false, defaultValue = "10") Integer size,
+            @RequestParam(required = false, defaultValue = "1") @Positive Integer page,
+            @RequestParam(required = false, defaultValue = "10") @Positive Integer size,
             @RequestParam(required = false) AssessmentSortBy sortBy,
             @RequestParam(required = false) AssessmentStatus status,
             @RequestParam(required = false) AssessmentType type,

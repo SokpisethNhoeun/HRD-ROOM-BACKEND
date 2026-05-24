@@ -52,6 +52,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     private final WorkSessionRepository workSessionRepository;
     private final MeetingRoomService meetingRoomService;
     private final UserProfileService userProfileService;
+    private final NotificationService notificationService;
 
     @Transactional
     @Override
@@ -300,6 +301,17 @@ public class AssessmentServiceImpl implements AssessmentService {
             throw new ForbiddenAccessException("You do not have permission to update this assessment");
         }
 
+        if(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
+                .isBefore(LocalDateTime.now())) {
+            throw new BadRequestException("Due date must be after current date");
+        }
+
+        if(LocalDateTime.ofInstant(request.getStartAt(), ZoneId.systemDefault())
+                .isAfter(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
+                )){
+            throw new BadRequestException("Due date must be after start date");
+        }
+
         Subject subject = subjectRepository.findById(request.getSubjectId());
         if (subject == null || subject.isDeleted()) {
             throw new ResourceNotFoundException("Subject not found with id: " + request.getSubjectId());
@@ -431,6 +443,20 @@ public class AssessmentServiceImpl implements AssessmentService {
                     .build();
 
             assessmentAssignResponses.add(assessmentMapper.toAssignResponse(assessmentAssignRepository.insert(assessmentAssign)));
+            
+            // Notify students in the classroom
+            List<User> students = userRepository.findStudentsByClassroomId(classroomId);
+            if (!students.isEmpty()) {
+                List<UUID> studentIds = students.stream().map(User::getUserId).toList();
+                notificationService.createNotification(org.hrdroom.hrdroombackend.model.request.NotificationRequest.builder()
+                        .title("New Assessment Assigned")
+                        .content("A new assessment \"" + assessment.getTitle() + "\" has been assigned to your classroom.")
+                        .type("ASSESSMENT_ASSIGNED")
+                        .senderId(currentUser.getUserId())
+                        .senderName(currentUser.getFullName())
+                        .userIds(studentIds)
+                        .build());
+            }
         });
 
         return assessmentAssignResponses;

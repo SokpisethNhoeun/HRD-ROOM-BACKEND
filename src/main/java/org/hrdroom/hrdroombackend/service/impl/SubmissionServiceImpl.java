@@ -10,11 +10,13 @@ import org.hrdroom.hrdroombackend.mapper.UserMapper;
 import org.hrdroom.hrdroombackend.model.entity.*;
 import org.hrdroom.hrdroombackend.model.enumeration.*;
 import org.hrdroom.hrdroombackend.model.request.GradeRequest;
+import org.hrdroom.hrdroombackend.model.request.NotificationRequest;
 import org.hrdroom.hrdroombackend.model.request.SubmissionRequest;
 import org.hrdroom.hrdroombackend.model.response.GradeResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.repository.*;
+import org.hrdroom.hrdroombackend.service.NotificationService;
 import org.hrdroom.hrdroombackend.service.SubmissionService;
 import org.hrdroom.hrdroombackend.utils.S3Utils;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
@@ -41,6 +43,7 @@ public class SubmissionServiceImpl implements SubmissionService {
     private final S3Utils s3Utils;
     private final UserAuthenticated userAuthenticated;
     private final UserMapper userMapper;
+    private final NotificationService notificationService;
 
     @Transactional
     @Override
@@ -128,6 +131,17 @@ public class SubmissionServiceImpl implements SubmissionService {
         }).toList();
 
         submissionResponse.setSubmissionResources(submissionResources);
+
+        // Notify teacher
+        notificationService.createNotification(org.hrdroom.hrdroombackend.model.request.NotificationRequest.builder()
+                .title("New Submission")
+                .content("Student " + user.getFullName() + " has submitted work for \"" + assessment.getTitle() + "\".")
+                .type("SUBMISSION_RECEIVED")
+                .senderId(user.getUserId())
+                .senderName(user.getFullName())
+                .userIds(List.of(assessment.getUserId()))
+                .build());
+
 
         return submissionResponse;
     }
@@ -270,5 +284,15 @@ public class SubmissionServiceImpl implements SubmissionService {
         }
 
         submissionRepository.updateStatus(submission.getSubmissionId(), SubmissionStatus.GRADED.name());
+
+        // Notify student
+        notificationService.createNotification(org.hrdroom.hrdroombackend.model.request.NotificationRequest.builder()
+                .title("Submission Graded")
+                .content("Your submission for \"" + assessment.getTitle() + "\" has been graded. Score: " + gradeRequest.getScore())
+                .type("SUBMISSION_GRADED")
+                .senderId(currentUser.getUserId())
+                .senderName(currentUser.getFullName())
+                .userIds(List.of(submission.getUser().getUserId()))
+                .build());
     }
 }

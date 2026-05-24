@@ -11,6 +11,7 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
 import jakarta.validation.Validator;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.config.AppConfig;
 import org.hrdroom.hrdroombackend.model.request.GradeRequest;
@@ -22,6 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -34,6 +36,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Submission Management API")
 @SecurityRequirement(name = "bearerAuth")
+@Validated
 public class SubmissionController {
 
     private final SubmissionService submissionService;
@@ -80,8 +83,8 @@ public class SubmissionController {
     @PreAuthorize("hasAuthority('teacher')")
     @GetMapping
     public ResponseEntity<ApiResponse<List<SubmissionResponse>>> getAllSubmissions(
-            @RequestParam(defaultValue = "1") Integer page,
-            @RequestParam(defaultValue = "10") Integer size) {
+            @RequestParam(defaultValue = "1") @Positive Integer page,
+            @RequestParam(defaultValue = "10") @Positive Integer size) {
         List<SubmissionResponse> responses = submissionService.getAllSubmissions(page, size);
         return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.success("Submissions retrieved successfully", responses));
     }

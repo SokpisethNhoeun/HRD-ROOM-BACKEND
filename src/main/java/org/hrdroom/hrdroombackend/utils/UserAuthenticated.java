@@ -2,6 +2,7 @@ package org.hrdroom.hrdroombackend.utils;
 
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.service.AcademicYearService;
+import org.hrdroom.hrdroombackend.service.impl.KnockAppService;
 import org.springframework.context.annotation.Lazy;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.exception.UnAuthorizedAccessException;
