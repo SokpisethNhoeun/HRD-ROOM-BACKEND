@@ -92,7 +92,7 @@ public class S3Utils {
                            .build());
         }
 
-        String uniqueName = UUID.randomUUID() + extension;
+        String uniqueName = UUID.randomUUID() + "." + extension;
 
         PutObjectRequest putObjectRequest = PutObjectRequest.builder()
                 .bucket(bucketName)
