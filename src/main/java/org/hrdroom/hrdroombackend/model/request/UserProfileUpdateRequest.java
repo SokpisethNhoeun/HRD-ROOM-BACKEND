@@ -37,6 +37,11 @@ public class UserProfileUpdateRequest {
 
     private String address;
 
+    @Pattern(
+            regexp = ValidationUtils.Regex.URL,
+            message = "profileImageUrl" + ValidationUtils.Messages.FORMAT_IS_INVALID)
+    @Schema(example = "https://example.com")
+    @NotBlank(message = "lastName" + ValidationUtils.Messages.IS_REQUIRED)
     private String profileImageUrl;
 
     @NotNull(message = "dateOfBirth" + ValidationUtils.Messages.IS_REQUIRED)
