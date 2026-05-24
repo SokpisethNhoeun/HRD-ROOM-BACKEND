@@ -28,8 +28,7 @@ public interface DashboardRepository {
         WITH ay_assessments AS (
             SELECT a.assessment_id, a.due_at
             FROM assessments a
-            JOIN users creator ON creator.user_id = a.user_id
-            WHERE creator.academic_year_id = #{academicYearId}
+            WHERE a.user_id = #{teacherId}
               AND a.is_deleted = false
         ),
         expected AS (
@@ -70,7 +69,7 @@ public interface DashboardRepository {
             COALESCE(ar.at_risk_count, 0)::int  AS at_risk_count
         FROM expected e, submitted s, at_risk ar
     """)
-    Map<String, Object> findTeacherSummary(@Param("academicYearId") UUID academicYearId);
+    Map<String, Object> findTeacherSummary(@Param("teacherId") UUID teacherId);
 
     /**
      * Weekly trend rows for all submissions on assessments in the academic year. Keys per row:
@@ -91,15 +90,14 @@ public interface DashboardRepository {
             )::int AS late_submission
         FROM submissions s
         JOIN assessments a ON a.assessment_id = s.assessment_id
-        JOIN users creator ON creator.user_id = a.user_id
-        WHERE creator.academic_year_id = #{academicYearId}
+        WHERE a.user_id = #{teacherId}
           AND a.is_deleted = false
           AND s.is_deleted = false
           AND s.submitted_at >= #{weekStart}
           AND s.submitted_at <  #{weekEnd}
         GROUP BY EXTRACT(ISODOW FROM s.submitted_at)
     """)
-    List<Map<String, Object>> findTeacherWeeklyTrend(@Param("academicYearId") UUID academicYearId,
+    List<Map<String, Object>> findTeacherWeeklyTrend(@Param("teacherId") UUID teacherId,
                                                      @Param("weekStart") Instant weekStart,
                                                      @Param("weekEnd") Instant weekEnd);
 
@@ -111,8 +109,7 @@ public interface DashboardRepository {
         WITH ay_assessments AS (
             SELECT a.assessment_id, a.title, a.due_at, a.status, a.created_at
             FROM assessments a
-            JOIN users creator ON creator.user_id = a.user_id
-            WHERE creator.academic_year_id = #{academicYearId}
+            WHERE a.user_id = #{teacherId}
               AND a.is_deleted = false
         ),
         per_assessment AS (
@@ -149,7 +146,7 @@ public interface DashboardRepository {
         ORDER BY pa.created_at DESC
         LIMIT #{limit}
     """)
-    List<Map<String, Object>> findRecentTasksByAcademicYear(@Param("academicYearId") UUID academicYearId,
+    List<Map<String, Object>> findRecentTasksByAcademicYear(@Param("teacherId") UUID teacherId,
                                                             @Param("limit") int limit);
 
     /**
@@ -160,8 +157,7 @@ public interface DashboardRepository {
         WITH ay_assessments AS (
             SELECT a.assessment_id, a.title, a.start_at, a.due_at, a.status, a.created_at
             FROM assessments a
-            JOIN users creator ON creator.user_id = a.user_id
-            WHERE creator.academic_year_id = #{academicYearId}
+            WHERE a.user_id = #{teacherId}
               AND a.is_deleted = false
               AND a.status = 'IN_PROGRESS'::assessment_status_enum
         ),
@@ -200,7 +196,7 @@ public interface DashboardRepository {
         ORDER BY pa.start_at DESC
         LIMIT #{limit}
     """)
-    List<Map<String, Object>> findCurrentTasksByAcademicYear(@Param("academicYearId") UUID academicYearId,
+    List<Map<String, Object>> findCurrentTasksByAcademicYear(@Param("teacherId") UUID teacherId,
                                                              @Param("limit") int limit);
 
     /**
@@ -214,8 +210,7 @@ public interface DashboardRepository {
         WITH ay_assessments AS (
             SELECT a.assessment_id, a.due_at
             FROM assessments a
-            JOIN users creator ON creator.user_id = a.user_id
-            WHERE creator.academic_year_id = #{academicYearId}
+            WHERE a.user_id = #{teacherId}
               AND a.is_deleted = false
         ),
         student_stats AS (
@@ -280,7 +275,7 @@ public interface DashboardRepository {
         ORDER BY ss.average_score ASC
         LIMIT #{limit}
     """)
-    List<Map<String, Object>> findAtRiskStudentsInAcademicYear(@Param("academicYearId") UUID academicYearId,
+    List<Map<String, Object>> findAtRiskStudentsInAcademicYear(@Param("teacherId") UUID teacherId,
                                                                @Param("limit") int limit);
 
     /**
@@ -300,16 +295,15 @@ public interface DashboardRepository {
                 WHERE aa.assessment_id = a.assessment_id
             ), 0)::int AS student_count
         FROM assessments a
-        JOIN users creator ON creator.user_id = a.user_id
         JOIN meeting_rooms mr ON mr.assessment_id = a.assessment_id
-        WHERE creator.academic_year_id = #{academicYearId}
+        WHERE a.user_id = #{teacherId}
           AND a.is_deleted = false
           AND a.status = 'IN_PROGRESS'::assessment_status_enum
           AND mr.status != 'CLOSED'::meeting_status_enum
         ORDER BY a.created_at DESC
         LIMIT 1
     """)
-    Map<String, Object> findReminderForAcademicYear(@Param("academicYearId") UUID academicYearId);
+    Map<String, Object> findReminderForAcademicYear(@Param("teacherId") UUID teacherId);
 
     // ============================================================
     // STUDENT DASHBOARD - scoped by AY; "personal" fields keyed by userId.
