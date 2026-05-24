@@ -7,14 +7,22 @@ import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.model.entity.Assessment;
 import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
 import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomStatus;
+import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomInviteRequest;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
+import org.hrdroom.hrdroombackend.model.response.MeetingActiveUserResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingParticipantResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomPresenceResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomStatsResponse;
+import org.hrdroom.hrdroombackend.model.response.UserResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomMemberDetailResponse;
 import org.hrdroom.hrdroombackend.repository.AssessmentRepository;
 import org.hrdroom.hrdroombackend.repository.MeetingRoomRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
+import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.service.MeetingRoomService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.HashSet;
@@ -31,6 +39,8 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
     private final AssessmentRepository assessmentRepository;
     private final UserRepository userRepository;
     private final UserAuthenticated userAuthenticated;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final ClassroomService classroomService;
 
     @Override
     public MeetingRoom getMeetingRoomByAssessmentId(UUID assessmentId) {
@@ -44,32 +54,50 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
 
     @Override
     public MeetingRoom findMeetingRoomById(UUID meetingRoomId) {
-            UUID userId = userAuthenticated.getCurrentUser().getUserId();
-            if (!meetingRoomRepository.isActiveParticipant(meetingRoomId, userId)){
-                throw new ResourceNotFoundException("you don't have permission to meeting room");
-            }
+        assertCanViewMeetingRoom(meetingRoomId);
 
-            MeetingRoom meetingRoom =meetingRoomRepository.findMeetingRoomById(meetingRoomId);
-            if(meetingRoom==null){
-            throw  new ResourceNotFoundException("Meeting room not found");
-            }
-
-        return  meetingRoom;
+        MeetingRoom meetingRoom = meetingRoomRepository.findMeetingRoomById(meetingRoomId);
+        if (meetingRoom == null) {
+            throw new ResourceNotFoundException("Meeting room not found");
+        }
+        return meetingRoom;
     }
 
     @Override
-    public boolean isActiveParticipant(UUID meetingRoomId) {
-        UUID  userId = userAuthenticated.getCurrentUser().getUserId();
-        return meetingRoomRepository.isActiveParticipant(meetingRoomId, userId);
+    public boolean canJoinMeetingRoom(UUID meetingRoomId) {
+        UserResponse current = userAuthenticated.getCurrentUser();
+        if (isTeacher(current)) return true;
+        UUID academicYearId = current.getActiveAcademicYearId().getAcademicYearId();
+        return meetingRoomRepository.canJoinMeetingRoom(meetingRoomId, academicYearId, current.getUserId());
     }
 
     @Override
     public int countActiveParticipants(UUID meetingRoomId) {
-        UUID  userId = userAuthenticated.getCurrentUser().getUserId();
-        if (!meetingRoomRepository.isActiveParticipant(meetingRoomId,userId)){
-            throw new ResourceNotFoundException("you don't have permission to meeting room");
+        UserResponse current = userAuthenticated.getCurrentUser();
+        assertCanViewMeetingRoom(meetingRoomId);
+        return meetingRoomRepository.countActiveParticipants(meetingRoomId, current.getUserId());
+    }
+
+    private boolean isTeacher(UserResponse user) {
+        return user != null && UserRole.TEACHER.getValue().equalsIgnoreCase(user.getRole());
+    }
+
+    private void assertCanViewMeetingRoom(UUID meetingRoomId) {
+        UserResponse current = userAuthenticated.getCurrentUser();
+        if (isTeacher(current)) return;
+        UUID academicYearId = current.getActiveAcademicYearId().getAcademicYearId();
+        if (!meetingRoomRepository.canJoinMeetingRoom(meetingRoomId, academicYearId, current.getUserId())) {
+            throw new ForbiddenAccessException("You don't have permission to view this meeting room");
         }
-        return meetingRoomRepository.countActiveParticipants(meetingRoomId, userId);
+    }
+
+    private void broadcastPresence(UUID meetingRoomId) {
+        List<MeetingActiveUserResponse> activeUsers = meetingRoomRepository.findActiveUsers(meetingRoomId);
+        MeetingRoomPresenceResponse payload = MeetingRoomPresenceResponse.builder()
+                .activeCount(activeUsers.size())
+                .activeUsers(activeUsers)
+                .build();
+        messagingTemplate.convertAndSend("/topic/meeting-room/" + meetingRoomId + "/presence", payload);
     }
 
     @Override
@@ -136,8 +164,8 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
 
     @Override
     public void joinMeetingRoom(UUID meetingRoomId) {
-        UUID userId = userAuthenticated.getCurrentUser().getUserId();
-
+        UserResponse current = userAuthenticated.getCurrentUser();
+        UUID userId = current.getUserId();
         MeetingRoom room = meetingRoomRepository.findMeetingRoomById(meetingRoomId);
         if (room == null) {
             throw new ResourceNotFoundException("Meeting room not found");
@@ -145,11 +173,18 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
         if (room.getStatus() == MeetingRoomStatus.CLOSED) {
             throw new BadRequestException("Meeting room is closed");
         }
-        if (meetingRoomRepository.isActiveParticipant(meetingRoomId, userId)) {
+        if (!isTeacher(current)) {
+            UUID academicYearId = current.getActiveAcademicYearId().getAcademicYearId();
+            if (!meetingRoomRepository.canJoinMeetingRoom(meetingRoomId, academicYearId, userId)) {
+                throw new ForbiddenAccessException("You are not allowed to join this meeting room");
+            }
+        }
+        if (meetingRoomRepository.countActiveParticipants(meetingRoomId, userId) > 0) {
             throw new BadRequestException("You are already in this meeting room");
         }
 
         meetingRoomRepository.joinMeetingRoom(meetingRoomId, userId);
+        broadcastPresence(meetingRoomId);
     }
 
     @Override
@@ -160,6 +195,7 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
         if (updated == 0) {
             throw new BadRequestException("You are not currently in this meeting room");
         }
+        broadcastPresence(meetingRoomId);
     }
 
     @Override
@@ -232,6 +268,59 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
             return meetingRoomRepository.listMeetingRooms(offset, safeSize);
         }
         return meetingRoomRepository.listMeetingRoomsByStatus(status, offset, safeSize);
+    }
+
+    @Override
+    public MeetingRoomStatsResponse getStats(UUID meetingRoomId) {
+        if (meetingRoomRepository.findMeetingRoomById(meetingRoomId) == null) {
+            throw new ResourceNotFoundException("Meeting room not found");
+        }
+        assertCanViewMeetingRoom(meetingRoomId);
+        return MeetingRoomStatsResponse.builder()
+                .totalMembers(meetingRoomRepository.countTotalEligibleMembers(meetingRoomId))
+                .activeCount(meetingRoomRepository.countActiveInRoom(meetingRoomId))
+                .build();
+    }
+
+    @Override
+    public List<MeetingActiveUserResponse> getActiveUsers(UUID meetingRoomId) {
+        if (meetingRoomRepository.findMeetingRoomById(meetingRoomId) == null) {
+            throw new ResourceNotFoundException("Meeting room not found");
+        }
+        assertCanViewMeetingRoom(meetingRoomId);
+        return meetingRoomRepository.findActiveUsers(meetingRoomId);
+    }
+
+    @Override
+    public List<MeetingRoomMemberDetailResponse> getEligibleMembers(UUID meetingRoomId) {
+
+        if (meetingRoomRepository.findMeetingRoomById(meetingRoomId) == null) {
+            throw new ResourceNotFoundException("Meeting room not found");
+        }
+        assertCanViewMeetingRoom(meetingRoomId);
+        List<MeetingRoomMemberDetailResponse> members =  meetingRoomRepository.findEligibleMembers(meetingRoomId);
+
+        members.stream().map( member -> {
+            member.setClassroomName(
+                    classroomService.getClassroomById(UUID.fromString(member.getClassroomName())).getClassName());
+            return member;
+        }).toList();
+
+
+        return members;
+    }
+
+    @Override
+    public List<MeetingParticipantResponse> getSessionHistory(UUID meetingRoomId, int page, int size) {
+        if (meetingRoomRepository.findMeetingRoomById(meetingRoomId) == null) {
+            throw new ResourceNotFoundException("Meeting room not found");
+        }
+        assertCanViewMeetingRoom(meetingRoomId);
+        int safePage = Math.max(page, 1);
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        long offsetLong = (long) (safePage - 1) * safeSize;
+        int offset = offsetLong > Integer.MAX_VALUE ? 0 : (int) offsetLong;
+        return meetingRoomRepository.findSessionHistory(meetingRoomId, offset, safeSize);
     }
 
 }

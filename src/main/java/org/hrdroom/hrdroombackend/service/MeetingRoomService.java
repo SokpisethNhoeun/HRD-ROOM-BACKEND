@@ -6,7 +6,10 @@ import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
 import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomStatus;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomInviteRequest;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
+import org.hrdroom.hrdroombackend.model.response.MeetingActiveUserResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingParticipantResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomStatsResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomMemberDetailResponse;
 
 
 import java.util.List;
@@ -20,7 +23,7 @@ public interface MeetingRoomService {
     void reopenMeetingRoom(UUID meetingRoomId);
     void updateMeetingRoomByAssessmentId(UUID assessmentId, MeetingRoomStatus status);
     MeetingRoom findMeetingRoomById(UUID meetingRoomId);
-    boolean isActiveParticipant(UUID meetingRoomId);
+    boolean canJoinMeetingRoom(UUID meetingRoomId);
     int countActiveParticipants(UUID meetingRoomId);
 
     List<MeetingRoom> getMyMeetingRoom(@Positive int page, @Positive int size);
@@ -30,4 +33,9 @@ public interface MeetingRoomService {
     List<MeetingParticipantResponse> getParticipants(UUID meetingRoomId);
     int inviteUsers(UUID meetingRoomId, @Valid MeetingRoomInviteRequest request);
     List<MeetingRoom> listMeetingRooms(MeetingRoomStatus status, @Positive int page, @Positive int size);
+
+    MeetingRoomStatsResponse getStats(UUID meetingRoomId);
+    List<MeetingActiveUserResponse> getActiveUsers(UUID meetingRoomId);
+    List<MeetingRoomMemberDetailResponse> getEligibleMembers(UUID meetingRoomId);
+    List<MeetingParticipantResponse> getSessionHistory(UUID meetingRoomId, @Positive int page, @Positive int size);
 }
