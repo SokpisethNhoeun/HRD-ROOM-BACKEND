@@ -20,6 +20,9 @@ import org.hrdroom.hrdroombackend.repository.*;
 import org.hrdroom.hrdroombackend.service.*;
 import org.hrdroom.hrdroombackend.utils.S3Utils;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -56,6 +59,7 @@ public class AssessmentServiceImpl implements AssessmentService {
 
     @Transactional
     @Override
+    @CacheEvict(value = "assessments", allEntries = true)
     public AssessmentResponse createAssessment(AssessmentRequest request,List<MultipartFile> files) {
         
         Subject subject = subjectRepository.findById(request.getSubjectId());
@@ -145,6 +149,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     }
 
     @Override
+    @Cacheable(value = "assessment", key = "#assessmentId")
     public AssessmentResponse getAssessmentById(UUID assessmentId) {
 
         UserResponse currentUser = userAuthenticated.getCurrentUser();
@@ -238,6 +243,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     }
 
     @Override
+    @Cacheable(value = "myAssessments", key = "@userAuthenticated.currentUser.userId")
     public List<AssessmentResponse> getMyAssessments() {
         UserResponse currentUser = userProfileService.getCurrentUserProfile();
 
@@ -288,6 +294,11 @@ public class AssessmentServiceImpl implements AssessmentService {
 
     @Transactional
     @Override
+    @Caching(evict = {
+            @CacheEvict(value = "assessments", allEntries = true),
+            @CacheEvict(value = "assessment", key = "#assessmentId"),
+            @CacheEvict(value = "myAssessments", allEntries = true)
+    })
     public AssessmentResponse updateAssessment(UUID assessmentId, AssessmentRequest request, List<MultipartFile> files) {
         Assessment existingAssessment = assessmentRepository.findById(assessmentId);
 
@@ -387,6 +398,11 @@ public class AssessmentServiceImpl implements AssessmentService {
     }
 
     @Override
+    @Caching(evict = {
+            @CacheEvict(value = "assessments", allEntries = true),
+            @CacheEvict(value = "assessment", key = "#assessmentId"),
+            @CacheEvict(value = "myAssessments", allEntries = true)
+    })
     public void deleteAssessment(UUID assessmentId) {
         Assessment assessment = assessmentRepository.findById(assessmentId);
         if (assessment == null) {
@@ -410,6 +426,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     }
 
     @Override
+    @CacheEvict(value = "assessments", allEntries = true)
     public List<AssessmentAssignResponse> assignAssessment(AssessmentAssignRequest request) {
         Assessment assessment = assessmentRepository.findById(request.getAssessmentId());
         if (assessment == null) {
@@ -463,6 +480,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     }
 
     @Override
+    @CacheEvict(value = "assessments", allEntries = true)
     public void unassignAssessment(UUID assessmentAssignId) {
         AssessmentAssign assignment = assessmentAssignRepository.findById(assessmentAssignId);
         if (assignment == null) {
@@ -496,6 +514,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     }
 
     @Override
+    @Cacheable(value = "assessments", key = "{#page, #size, #sortBy, #status, #type, #subjectId}")
     public List<AssessmentResponse> getAllAssessments(Integer page, Integer size, AssessmentSortBy sortBy, 
                                                       AssessmentStatus status, AssessmentType type, UUID subjectId) {
 

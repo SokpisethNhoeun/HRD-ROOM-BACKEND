@@ -36,6 +36,8 @@ public interface AuthService {
 
     void resetPassword(ResetPasswordRequest request, Boolean isResetPassword);
 
+    void changePassword(ChangePasswordRequest request);
+
     UserResponse getProfile(Authentication authentication);
 
     LoginResponse refreshToken(RefreshTokenRequest refreshTokenRequest);

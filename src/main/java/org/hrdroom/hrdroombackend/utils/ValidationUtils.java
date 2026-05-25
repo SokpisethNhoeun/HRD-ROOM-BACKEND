@@ -4,11 +4,11 @@ public interface ValidationUtils {
 
     interface Regex{
         String STRONG_PASSWORD = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&])[A-Za-z\\d@$!%*?&]{8,}$";
-        String STRING_14_CHARS = "^[A-Z][a-zA-Z]{1,14}$";
+        String STRING_14_CHARS = "^[a-zA-Z]{1,14}$";
         String GENDER = "^(male|female|FEMALE|MALE)$";
         String ASSESSMENT_TYPE = "^(ASSIGNMENT|PRACTICE|HOMEWORK|MINI_PROJECT)$";
         String GRADING_RUBRIC = "^([^:]+:\\d+;)+$";
-
+        String OTP_ACTION = "^(REGISTRATION|FORGOT_PASSWORD)+$";
         String URL = "^https?:\\/\\/(?:www\\.)?[-a-zA-Z0-9@:%._+~#=]{1,256}\\.[a-zA-Z0-9()]{1,6}\\b(?:[-a-zA-Z0-9()@:%_+.~#?&/=]*)$";
     }
 

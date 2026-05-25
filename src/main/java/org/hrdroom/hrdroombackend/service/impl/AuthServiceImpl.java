@@ -260,9 +260,13 @@ public class AuthServiceImpl implements AuthService {
             isResetPassword = true;
         }
 
+        if(!request.getCode().equals(redisTemplate.opsForValue().get("otp:forgot-password:" + request.getEmail()))){
+            throw new BadRequestException("Invalid verification code");
+        }
+
         UserRepresentation user = adminClient.realm(keycloak.getRealm())
                 .users()
-                .searchByEmail(authenticatedUser.getCurrentUser().getEmail(), true)
+                .searchByEmail(request.getEmail(), true)
                 .stream()
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Invalid email! This email are not registered."));
@@ -271,12 +275,34 @@ public class AuthServiceImpl implements AuthService {
             throw new BadRequestException("The password and confirm new password do not match.");
         }
 
-        if (isResetPassword) {
-            validateCurrentPassword(
-                    authenticatedUser.getCurrentUser().getEmail(),
-                    request.getCurrentPassword()
-            );
+        CredentialRepresentation newCredential = new CredentialRepresentation();
+        newCredential.setType(OAuth2Constants.PASSWORD);
+        newCredential.setValue(request.getNewPassword());
+        newCredential.setTemporary(false);
+
+        adminClient.realm(keycloak.getRealm())
+                .users()
+                .get(user.getId())
+                .resetPassword(newCredential);
+
+        redisTemplate.delete("otp:forgot-password:" + request.getEmail());
+    }
+
+    @Override
+    public void changePassword(ChangePasswordRequest request) {
+        UserResponse currentUser = authenticatedUser.getCurrentUser();
+
+        if (!request.getNewPassword().equals(request.getConfirmNewPassword())) {
+            throw new BadRequestException("The password and confirm new password do not match.");
         }
+
+        // Validate old password
+        validateCurrentPassword(currentUser.getEmail(), request.getOldPassword());
+
+        UserRepresentation user = adminClient.realm(keycloak.getRealm())
+                .users()
+                .get(currentUser.getUserId().toString())
+                .toRepresentation();
 
         CredentialRepresentation newCredential = new CredentialRepresentation();
         newCredential.setType(OAuth2Constants.PASSWORD);
