@@ -30,6 +30,7 @@ import org.hrdroom.hrdroombackend.service.ActivityLogService;
 import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.service.DashboardService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -62,6 +63,42 @@ public class DashboardServiceImpl implements DashboardService {
     private final ClassroomService classroomService;
     private final UserAuthenticated userAuthenticated;
 
+    @Override
+    @Cacheable(value = "dashboard", key = "@userAuthenticated.currentUser.userId")
+    public Object getDashboard() {
+        String role = userAuthenticated.getCurrentUser().getRole();
+        if ("teacher".equalsIgnoreCase(role)) {
+            return getTeacherDashboard();
+        } else if ("student".equalsIgnoreCase(role)) {
+            return getStudentDashboard();
+        }
+        throw new ResourceNotFoundException("Role not supported for dashboard");
+    }
+
+    @Override
+    @Cacheable(value = "dashboardSummary", key = "@userAuthenticated.currentUser.userId")
+    public Object getSummary() {
+        String role = userAuthenticated.getCurrentUser().getRole();
+        if ("teacher".equalsIgnoreCase(role)) {
+            return getTeacherSummary();
+        } else if ("student".equalsIgnoreCase(role)) {
+            return getStudentSummary();
+        }
+        throw new ResourceNotFoundException("Role not supported for summary");
+    }
+
+    @Override
+    @Cacheable(value = "submissionTrend", key = "@userAuthenticated.currentUser.userId")
+    public SubmissionTrendResponse getSubmissionTrend() {
+        String role = userAuthenticated.getCurrentUser().getRole();
+        if ("teacher".equalsIgnoreCase(role)) {
+            return getTeacherSubmissionTrend();
+        } else if ("student".equalsIgnoreCase(role)) {
+            return getStudentSubmissionTrend();
+        }
+        throw new ResourceNotFoundException("Role not supported for submission trend");
+    }
+
     // ============================================================
     // TEACHER
     // ============================================================
@@ -92,6 +129,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
+    @Cacheable(value = "recentTasks", key = "@userAuthenticated.currentUser.userId")
     public List<RecentTaskResponse> getTeacherRecentTasks() {
         TeacherContext ctx = loadTeacherContext();
         return buildRecentTasks(dashboardRepository.findRecentTasksByAcademicYear(
@@ -99,6 +137,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
+    @Cacheable(value = "studentProgress", key = "@userAuthenticated.currentUser.userId")
     public List<StudentProgressResponse> getTeacherStudentProgress() {
         TeacherContext ctx = loadTeacherContext();
         return buildStudentProgress(dashboardRepository.findAtRiskStudentsInAcademicYear(
@@ -106,6 +145,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
+    @Cacheable(value = "currentTasks", key = "@userAuthenticated.currentUser.userId")
     public List<CurrentTaskResponse> getTeacherCurrentTasks() {
         TeacherContext ctx = loadTeacherContext();
         return buildCurrentTasks(dashboardRepository.findCurrentTasksByAcademicYear(
@@ -113,6 +153,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
+    @Cacheable(value = "teacherReminder", key = "@userAuthenticated.currentUser.userId")
     public ReminderResponse getTeacherReminder() {
         TeacherContext ctx = loadTeacherContext();
         return buildReminder(dashboardRepository.findReminderForAcademicYear(ctx.teacherId()));
@@ -238,6 +279,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
+    @Cacheable(value = "studentInfo", key = "@userAuthenticated.currentUser.userId")
     public StudentInfoResponse getStudentInfo() {
         StudentContext ctx = loadStudentContext();
         return buildStudentInfo(ctx.user());
@@ -250,6 +292,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
+    @Cacheable(value = "submissionDonut", key = "@userAuthenticated.currentUser.userId")
     public SubmissionDonutResponse getStudentSubmissionTrendsDonut() {
         StudentContext ctx = loadStudentContext();
         return buildStudentDonut(ctx.userId(), ctx.academicYearId());
@@ -263,6 +306,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
+    @Cacheable(value = "weeklyProgress", key = "@userAuthenticated.currentUser.userId")
     public WeeklyVsRequiredResponse getStudentWeeklyVsRequiredProgress() {
         StudentContext ctx = loadStudentContext();
         StudentInfoResponse info = buildStudentInfo(ctx.user());

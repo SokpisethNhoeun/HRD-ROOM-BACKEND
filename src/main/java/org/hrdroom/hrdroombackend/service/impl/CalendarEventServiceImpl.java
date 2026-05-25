@@ -19,6 +19,9 @@ import org.hrdroom.hrdroombackend.repository.EventCategoryRepository;
 import org.hrdroom.hrdroombackend.service.CalendarEventService;
 import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +48,7 @@ public class CalendarEventServiceImpl implements CalendarEventService {
 
     @Transactional
     @Override
+    @CacheEvict(value = "calendarEvents", allEntries = true)
     public CalendarEventResponse createEvent(CalendarEventRequest request) {
         UserResponse currentUser = userAuthenticated.getCurrentUser();
         CalendarEvent event = calendarEventMapper.toEntity(request);
@@ -55,6 +59,7 @@ public class CalendarEventServiceImpl implements CalendarEventService {
     }
 
     @Override
+    @Cacheable(value = "calendarEvent", key = "#eventId")
     public CalendarEventResponse getEventById(UUID eventId) {
         CalendarEvent event = calendarEventRepository.findById(eventId);
         if (event == null) {
@@ -70,6 +75,7 @@ public class CalendarEventServiceImpl implements CalendarEventService {
     }
 
     @Override
+    @Cacheable(value = "calendarEvents", key = "@userAuthenticated.currentUser.userId")
     public List<CalendarEventResponse> getMyEvents() {
         UserResponse currentUser = userAuthenticated.getCurrentUser();
         List<CalendarEvent> events = calendarEventRepository.findByUserId(currentUser.getUserId());
@@ -80,6 +86,7 @@ public class CalendarEventServiceImpl implements CalendarEventService {
     }
 
     @Override
+    @Cacheable(value = "calendarEvents", key = "@userAuthenticated.currentUser.userId + '-' + #className + '-' + #timelines")
     public List<CalendarEventResponse> getMyEvents(String className, CalendarEventTimelines timelines) {
         UserResponse currentUser = userAuthenticated.getCurrentUser();
         List<CalendarEvent> events = calendarEventRepository.findByUserId(currentUser.getUserId());
@@ -139,6 +146,10 @@ public class CalendarEventServiceImpl implements CalendarEventService {
 
     @Transactional
     @Override
+    @Caching(evict = {
+            @CacheEvict(value = "calendarEvents", allEntries = true),
+            @CacheEvict(value = "calendarEvent", key = "#eventId")
+    })
     public CalendarEventResponse updateEvent(UUID eventId, CalendarEventRequest request) {
         CalendarEvent existingEvent = calendarEventRepository.findById(eventId);
         if (existingEvent == null) {
@@ -161,6 +172,10 @@ public class CalendarEventServiceImpl implements CalendarEventService {
 
     @Transactional
     @Override
+    @Caching(evict = {
+            @CacheEvict(value = "calendarEvents", allEntries = true),
+            @CacheEvict(value = "calendarEvent", key = "#eventId")
+    })
     public void deleteEvent(UUID eventId) {
         CalendarEvent event = calendarEventRepository.findById(eventId);
         if (event == null) {

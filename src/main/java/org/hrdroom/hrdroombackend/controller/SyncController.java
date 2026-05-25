@@ -1,5 +1,6 @@
 package org.hrdroom.hrdroombackend.controller;
 
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ import java.util.Map;
 @RequestMapping("/api/"+ AppConfig.API_VERSION +"/sync")
 @RequiredArgsConstructor
 @Slf4j
+@Hidden
 public class SyncController {
 
     private final KeycloakSyncService keycloakSyncService;

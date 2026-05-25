@@ -84,15 +84,12 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
     @Override
     @Transactional
     public void syncUser(UserRepresentation kcUser) {
-        UUID keycloakUserId = UUID.fromString(kcUser.getId());
-        User existingUser = userRepository.findByKeycloakUserId(keycloakUserId);
         boolean foundByEmail = false;
 
-        if (existingUser == null) {
-            existingUser = userRepository.findByEmail(kcUser.getEmail());
-            if (existingUser != null) {
-                foundByEmail = true;
-            }
+        User existingUser = userRepository.findByEmail(kcUser.getEmail());
+
+        if (existingUser != null) {
+            foundByEmail = true;
         }
 
         String roleName = extractRole(kcUser);
@@ -111,7 +108,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
         UUID classroomId = (classroomIdStr != null) ? UUID.fromString(classroomIdStr) : null;
 
         User user = User.builder()
-                .keycloakUserId(keycloakUserId)
+                .keycloakUserId(UUID.fromString(kcUser.getId()))
                 .username(kcUser.getUsername())
                 .firstName(kcUser.getFirstName())
                 .lastName(kcUser.getLastName())
@@ -130,10 +127,6 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
         if (existingUser == null) {
             userRepository.insertUser(user);
             log.debug("Inserted new user from Keycloak: {}", user.getEmail());
-        } else if (foundByEmail) {
-            user.setUserId(existingUser.getUserId());
-            userRepository.updateUserByEmail(user);
-            log.debug("Updated existing user (by email) from Keycloak: {}", user.getEmail());
         } else {
             user.setUserId(existingUser.getUserId());
             userRepository.updateUserByEmail(user); // Both methods now use email or we can use email as it's unique

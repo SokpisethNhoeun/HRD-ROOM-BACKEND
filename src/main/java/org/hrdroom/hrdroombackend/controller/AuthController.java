@@ -16,6 +16,7 @@ import org.hrdroom.hrdroombackend.model.enumeration.OTP_ACTION;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.LoginResponse;
 import org.hrdroom.hrdroombackend.service.AuthService;
+import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -32,6 +33,7 @@ import java.time.Instant;
 public class AuthController {
 
     private final AuthService authService;
+    private final UserAuthenticated userAuthenticated;
 
     @Operation(
             summary = "Login user",
@@ -90,9 +92,8 @@ public class AuthController {
             description = "Sends a new OTP verification code to the provided email address based on the requested OTP action, such as registration verification or password reset."
     )
     @PostMapping("/otp/resend")
-    public ResponseEntity<ApiResponse<Void>> resendOTPCode(@RequestParam @Email(message = "email format is invalid") String email,
-                                                             @RequestParam OTP_ACTION action) {
-        authService.sendOtpVerificationCode(email, action);
+    public ResponseEntity<ApiResponse<Void>> resendOTPCode(@Valid @RequestBody OtpResendRequest request) {
+        authService.sendOtpVerificationCode(request.getEmail(), OTP_ACTION.valueOf(request.getAction()));
 
         return ResponseEntity.ok(ApiResponse.<Void>builder()
                 .message("OTP code has been sent successfully. please check your mailbox.")
@@ -108,11 +109,9 @@ public class AuthController {
             description = "Verifies the OTP code sent to the user's email address for the selected OTP action."
     )
     @PostMapping("/otp/verify")
-    public ResponseEntity<ApiResponse<Void>> otpCodeVerification(@RequestParam @Email(message = "email format is invalid") String email,
-                                                                   @RequestParam @NotBlank(message = "otpCode is required") String otpCode,
-                                                                   @RequestParam OTP_ACTION action) {
+    public ResponseEntity<ApiResponse<Void>> otpCodeVerification(@Valid @RequestBody OtpVerifyRequest request) {
 
-        authService.verifyOtpCode(email, otpCode, action);
+        authService.verifyOtpCode(request.getEmail(), request.getCode(),OTP_ACTION.valueOf(request.getAction()));
 
         return ResponseEntity.ok(ApiResponse.<Void>builder()
                 .message("You are successfully verified.")
@@ -143,11 +142,7 @@ public class AuthController {
     @PostMapping("/password/change")
     public ResponseEntity<ApiResponse<String>> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
 
-        authService.resetPassword(ResetPasswordRequest.builder()
-                .newPassword(request.getNewPassword())
-                .currentPassword(null)
-                .confirmNewPassword(request.getConfirmNewPassword())
-                .build(), false);
+        authService.changePassword(request);
 
         return ResponseEntity.ok(ApiResponse.any("Password has been changed successfully."));
     }
@@ -156,8 +151,6 @@ public class AuthController {
             summary = "Reset password",
             description = "Resets the user's password after successful verification, usually from the forgot password flow. This endpoint requires a bearer token."
     )
-    @PreAuthorize("isAuthenticated()")
-    @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/password/reset")
     public ResponseEntity<ApiResponse<String>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
 

@@ -17,16 +17,17 @@ import org.hrdroom.hrdroombackend.model.response.WeeklyVsRequiredResponse;
 import java.util.List;
 
 public interface DashboardService {
+    Object getDashboard();
+    Object getSummary();
+    SubmissionTrendResponse getSubmissionTrend();
     TeacherDashboardResponse getTeacherDashboard();
     StudentDashboardResponse getStudentDashboard();
-
     TeacherSummaryResponse getTeacherSummary();
     SubmissionTrendResponse getTeacherSubmissionTrend();
     List<RecentTaskResponse> getTeacherRecentTasks();
     List<StudentProgressResponse> getTeacherStudentProgress();
     List<CurrentTaskResponse> getTeacherCurrentTasks();
     ReminderResponse getTeacherReminder();
-
     StudentInfoResponse getStudentInfo();
     StudentSummaryResponse getStudentSummary();
     SubmissionDonutResponse getStudentSubmissionTrendsDonut();
