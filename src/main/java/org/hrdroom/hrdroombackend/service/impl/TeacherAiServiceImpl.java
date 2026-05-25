@@ -11,6 +11,9 @@ import org.hrdroom.hrdroombackend.utils.SqlSafetyValidator;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.security.concurrent.DelegatingSecurityContextCallable;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -89,7 +92,8 @@ public class TeacherAiServiceImpl implements TeacherAiService {
     public TeacherAiQueryResponse ask(String question) {
         Optional<TeacherAiQueryResponse> routed = questionRouter.tryRoute(question);
         if (routed.isPresent()) {
-            return routed.get();
+            TeacherAiQueryResponse r = routed.get();
+            return new TeacherAiQueryResponse(question, r.source(), null, null, null, r.answer());
         }
 
         log.info("No router intent matched, falling back to text-to-SQL");
@@ -112,14 +116,17 @@ public class TeacherAiServiceImpl implements TeacherAiService {
 
     @Override
     public Flux<TeacherAiStreamEvent> askStreaming(String question) {
-        return Mono.fromCallable(() -> questionRouter.tryRoute(question))
+        SecurityContext ctx = SecurityContextHolder.getContext();
+        return Mono.fromCallable(
+                        DelegatingSecurityContextCallable.create(
+                                () -> questionRouter.tryRoute(question), ctx))
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMapMany(routed -> {
                     if (routed.isPresent()) {
                         TeacherAiQueryResponse r = routed.get();
                         return Flux.just(
                                 TeacherAiStreamEvent.stage("router_check"),
-                                TeacherAiStreamEvent.routed(r.source(), r.payload(), r.answer()),
+                                TeacherAiStreamEvent.answerToken(r.answer()),
                                 TeacherAiStreamEvent.done()
                         );
                     }
