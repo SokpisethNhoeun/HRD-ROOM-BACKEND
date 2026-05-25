@@ -61,6 +61,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/sync/**").permitAll()
                         .requestMatchers("/api/v1/files/**").permitAll()
                         .requestMatchers("/api/v1/classrooms/**").permitAll()
+                        .requestMatchers("/ws-native", "/ws-native/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
