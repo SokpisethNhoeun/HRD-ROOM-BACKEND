@@ -28,7 +28,7 @@ public interface AuthService {
     UserResponse register(RegisterRequest request);
     void logout(LogoutRequest logoutRequest);
 
-    void sendOtpVerificationCode(String email, OTP_ACTION action);
+    void sendOtpVerificationCode(String email);
 
     String verifyOtpCode(String email, String verificationCode, OTP_ACTION action);
 
