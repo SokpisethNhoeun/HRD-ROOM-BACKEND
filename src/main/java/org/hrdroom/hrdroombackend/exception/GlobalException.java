@@ -190,7 +190,7 @@ public class GlobalException {
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.<Void>builder()
-                        .message("One or more fields are invalid")
+                        .message("Validation failed")
                         .payload(null)
                         .status(HttpStatus.BAD_REQUEST.value())
                         .code(CommonErrorCode.VALIDATION_ERROR.name())
@@ -211,7 +211,7 @@ public class GlobalException {
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.<Void>builder()
-                        .message("One or more fields are invalid")
+                        .message("Validation failed")
                         .payload(null)
                         .status(HttpStatus.BAD_REQUEST.value())
                         .code(CommonErrorCode.VALIDATION_ERROR.name())
@@ -282,7 +282,7 @@ public class GlobalException {
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.builder()
-                        .message("One or more fields are invalid")
+                        .message("Validation failed")
                         .payload(null)
                         .status(HttpStatus.BAD_REQUEST.value())
                         .code(CommonErrorCode.VALIDATION_ERROR.name())

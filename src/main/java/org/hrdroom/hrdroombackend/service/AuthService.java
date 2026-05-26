@@ -32,8 +32,6 @@ public interface AuthService {
 
     String verifyOtpCode(String email, String verificationCode, OTP_ACTION action);
 
-    void forgotPassword(ForgotPasswordRequest request);
-
     void resetPassword(ResetPasswordRequest request);
 
     void changePassword(ChangePasswordRequest request);
