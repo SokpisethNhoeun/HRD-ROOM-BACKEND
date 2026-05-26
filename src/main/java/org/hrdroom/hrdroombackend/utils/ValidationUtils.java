@@ -16,6 +16,6 @@ public interface ValidationUtils {
         String IS_REQUIRED = " is required";
         String STRONG_PASSWORD = " must be at least 8 characters long and include at least one uppercase letter, one lowercase letter, one number, and one special character.";
         String FORMAT_IS_INVALID = " format is invalid";
-        String STRING_14_CHARS = " must start with a capital letter, contain only letters, and be between 2 and 15 characters";
+        String STRING_14_CHARS = " must contain only letters, and be between 2 and 15 characters";
     }
 }

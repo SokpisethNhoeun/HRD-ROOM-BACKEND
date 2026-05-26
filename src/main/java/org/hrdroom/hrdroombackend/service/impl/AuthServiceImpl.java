@@ -170,7 +170,7 @@ public class AuthServiceImpl implements AuthService {
                     .email(newUser.getEmail())
                     .gender(newUser.getAttributes().get("gender") != null ? newUser.getAttributes().get("gender").getFirst() : request.getGender().toLowerCase())
                     .birthdate(request.getBirthdate())
-                    .address(newUser.getAttributes().get("address") != null ? newUser.getAttributes().get("address").getFirst() : "")
+                    .address(newUser.getAttributes().get("userAddress") != null ? newUser.getAttributes().get("userAddress").getFirst() : "")
                     .profileImage(newUser.getAttributes().get("profileImageUrl") != null ? newUser.getAttributes().get("profileImageUrl").getFirst() : "")
                     .isVerified(newUser.isEmailVerified())
                     .isDeleted(false)
@@ -192,6 +192,7 @@ public class AuthServiceImpl implements AuthService {
                     .gender(newUser.getAttributes().get("gender") != null ? newUser.getAttributes().get("gender").getFirst() : request.getGender().toLowerCase())
                     .email(newUser.getEmail())
                     .isVerified(newUser.isEmailVerified())
+                    .address(newUser.getAttributes().get("userAddress") != null ? newUser.getAttributes().get("userAddress").getFirst() : "")
                     .role(realmRole.orElse(null))
                     .activeAcademicYearId(academicYear)
                     .classroom(classroomMapper.toClassroomProfileResponse(classroom))
@@ -462,6 +463,7 @@ public class AuthServiceImpl implements AuthService {
         attributes.put("birthdate", List.of(request.getBirthdate().toString()));
         attributes.put("gender", List.of(request.getGender().toLowerCase()));
         attributes.put("classroomId", List.of(request.getClassroomId().toString()));
+        attributes.put("userAddress", List.of(request.getAddress()));
 
         user.setAttributes(attributes);
 
