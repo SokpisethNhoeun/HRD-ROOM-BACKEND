@@ -14,14 +14,9 @@ import org.hrdroom.hrdroombackend.utils.ValidationUtils;
 @Builder
 public class ResetPasswordRequest {
 
-    @Email
     @NotBlank
-    @NotNull(message = "email" + ValidationUtils.Messages.IS_REQUIRED)
-    private String email;
-
-    @NotBlank
-    @NotNull(message = "code" + ValidationUtils.Messages.IS_REQUIRED)
-    private String code;
+    @NotNull(message = "token" + ValidationUtils.Messages.IS_REQUIRED)
+    private String token;
 
     @NotBlank(message = "newPassword" + ValidationUtils.Messages.IS_REQUIRED)
     @Schema(example = "string")

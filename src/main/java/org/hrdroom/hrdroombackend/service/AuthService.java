@@ -30,11 +30,11 @@ public interface AuthService {
 
     void sendOtpVerificationCode(String email, OTP_ACTION action);
 
-    void verifyOtpCode(String email, String verificationCode, OTP_ACTION action);
+    String verifyOtpCode(String email, String verificationCode, OTP_ACTION action);
 
     void forgotPassword(ForgotPasswordRequest request);
 
-    void resetPassword(ResetPasswordRequest request, Boolean isResetPassword);
+    void resetPassword(ResetPasswordRequest request);
 
     void changePassword(ChangePasswordRequest request);
 

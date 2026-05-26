@@ -61,6 +61,8 @@ public class AuthServiceImpl implements AuthService {
     private final UserMapper userMapper;
     private final ClassroomService classroomService;
     private final ClassroomMapper classroomMapper;
+    private final JwtHelper jwtHelper;
+    private final UserAuthenticated userAuthenticated;
 
     @Override
     public LoginResponse login(@NonNull LoginRequest loginRequest) {
@@ -215,11 +217,10 @@ public class AuthServiceImpl implements AuthService {
             case REGISTRATION -> "OTP verification code";
             case FORGOT_PASSWORD -> "Password reset OTP code";
         }, user.getFirst().getFirstName() + " " + user.getFirst().getLastName(), code);
-
     }
 
     @Override
-    public void verifyOtpCode(String email, String verificationCode, OTP_ACTION action){
+    public String verifyOtpCode(String email, String verificationCode, OTP_ACTION action){
 
         List<UserRepresentation> user = adminClient.realm(keycloak.getRealm())
                 .users()
@@ -246,6 +247,12 @@ public class AuthServiceImpl implements AuthService {
             case REGISTRATION -> "otp:registration:" + email;
             case FORGOT_PASSWORD -> "otp:forgot-password:" + email;
         });
+
+        if(action.equals(OTP_ACTION.FORGOT_PASSWORD)){
+            return jwtHelper.generateToken(email);
+        }
+
+        return null;
     }
 
     @Override
@@ -254,22 +261,11 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public void resetPassword(ResetPasswordRequest request, Boolean isResetPassword) {
+    public void resetPassword(ResetPasswordRequest request) {
 
-        if (isResetPassword == null) {
-            isResetPassword = true;
+        if(!jwtHelper.validateToken(request.getToken())){
+            throw new BadRequestException("Invalid token!");
         }
-
-        if(!request.getCode().equals(redisTemplate.opsForValue().get("otp:forgot-password:" + request.getEmail()))){
-            throw new BadRequestException("Invalid verification code");
-        }
-
-        UserRepresentation user = adminClient.realm(keycloak.getRealm())
-                .users()
-                .searchByEmail(request.getEmail(), true)
-                .stream()
-                .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Invalid email! This email are not registered."));
 
         if (!request.getNewPassword().equals(request.getConfirmNewPassword())) {
             throw new BadRequestException("The password and confirm new password do not match.");
@@ -280,12 +276,17 @@ public class AuthServiceImpl implements AuthService {
         newCredential.setValue(request.getNewPassword());
         newCredential.setTemporary(false);
 
+        String email = jwtHelper.extractEmail(request.getToken());
+
+        String userId = adminClient.realm(keycloak.getRealm())
+                .users()
+                .searchByEmail(email, true)
+                .getFirst().getId();
+
         adminClient.realm(keycloak.getRealm())
                 .users()
-                .get(user.getId())
+                .get(userId)
                 .resetPassword(newCredential);
-
-        redisTemplate.delete("otp:forgot-password:" + request.getEmail());
     }
 
     @Override
