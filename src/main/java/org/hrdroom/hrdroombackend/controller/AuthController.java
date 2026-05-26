@@ -24,6 +24,8 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/" + AppConfig.API_VERSION + "/auth" )
@@ -109,9 +111,24 @@ public class AuthController {
             description = "Verifies the OTP code sent to the user's email address for the selected OTP action."
     )
     @PostMapping("/otp/verify")
-    public ResponseEntity<ApiResponse<Void>> otpCodeVerification(@Valid @RequestBody OtpVerifyRequest request) {
+    public ResponseEntity<ApiResponse<?>> otpCodeVerification(@Valid @RequestBody OtpVerifyRequest request) {
 
-        authService.verifyOtpCode(request.getEmail(), request.getCode(),OTP_ACTION.valueOf(request.getAction()));
+        String forgotPasswordToken = authService.verifyOtpCode(request.getEmail(), request.getCode(),OTP_ACTION.valueOf(request.getAction()));
+
+        if(forgotPasswordToken != null) {
+
+            Map<String, String> payload = new HashMap<>();
+            payload.put("token", forgotPasswordToken);
+
+            return ResponseEntity.ok(ApiResponse.<Map<String, String>>builder()
+                    .message("You are successfully verified.")
+                    .payload(payload)
+                    .status(HttpStatus.OK.value())
+                    .isSuccess(true)
+                    .code(SuccessCode.SUCCESS.name())
+                    .timestamp(Instant.now())
+                    .build());
+        }
 
         return ResponseEntity.ok(ApiResponse.<Void>builder()
                 .message("You are successfully verified.")
@@ -154,7 +171,7 @@ public class AuthController {
     @PostMapping("/password/reset")
     public ResponseEntity<ApiResponse<String>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
 
-        authService.resetPassword(request, true);
+        authService.resetPassword(request);
 
         ApiResponse<String> response = ApiResponse.success("Reset password successfully");
 
