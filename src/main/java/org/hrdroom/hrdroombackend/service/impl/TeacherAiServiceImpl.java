@@ -83,10 +83,21 @@ public class TeacherAiServiceImpl implements TeacherAiService {
             SQL:
             """;
 
+    private static final List<String> SUGGESTED_QUESTIONS = List.of(
+            "How many students have a high average score (GPA)?",
+            "How many students regularly submit assignments on time or late?",
+            "How many students are at risk of dropping out?"
+    );
+
     private final QuestionRouter questionRouter;
     private final GeminiClient geminiClient;
     private final SqlSafetyValidator sqlSafetyValidator;
     private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
+
+    @Override
+    public List<String> suggestedQuestions() {
+        return SUGGESTED_QUESTIONS;
+    }
 
     @Override
     public TeacherAiQueryResponse ask(String question) {
