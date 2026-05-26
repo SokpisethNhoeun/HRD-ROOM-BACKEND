@@ -54,7 +54,7 @@ public class UserProfileServiceImpl implements UserProfileService {
     }
 
     @Override
-    @Cacheable(value = "userProfile", key = "#userId")
+    @Cacheable(value = "userProfile", key = "#userId", condition = "#userId != null")
     public UserResponse getUserById(UUID userId) {
 
         UserResponse currentUser = userAuthenticated.getCurrentUser();
