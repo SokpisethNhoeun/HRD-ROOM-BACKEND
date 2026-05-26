@@ -254,10 +254,7 @@ public class AuthServiceImpl implements AuthService {
             throw new ResourceNotFoundException("Invalid email! This email are not registered.");
         }
 
-        if(!verificationCode.equals(redisTemplate.opsForValue().get(switch (action){
-            case REGISTRATION -> "otp:registration:" + email;
-            case FORGOT_PASSWORD -> "otp:forgot-password:" + email;
-        }))){
+        if(!verificationCode.equals(redisTemplate.opsForValue().get(email))){
             throw new BadRequestException("Invalid verification code");
         }
 
@@ -267,10 +264,7 @@ public class AuthServiceImpl implements AuthService {
                 .get(user.getFirst().getId())
                 .update(user.getFirst());
 
-        redisTemplate.delete(switch (action){
-            case REGISTRATION -> "otp:registration:" + email;
-            case FORGOT_PASSWORD -> "otp:forgot-password:" + email;
-        });
+        redisTemplate.delete(email);
 
         if(action.equals(OTP_ACTION.FORGOT_PASSWORD)){
             String token = jwtHelper.generateToken(email);
@@ -280,11 +274,6 @@ public class AuthServiceImpl implements AuthService {
 
 
         return null;
-    }
-
-    @Override
-    public void forgotPassword(ForgotPasswordRequest request) {
-        sendOtpVerificationCode(request.getEmail());
     }
 
     @Override
