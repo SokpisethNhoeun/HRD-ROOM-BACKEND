@@ -60,7 +60,7 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
     @Override
-    @Cacheable(value = "classroom", key = "#id", condition = "#id != null")
+    @Cacheable(value = "classroom", key = "#id", condition = "#id != null", unless = "#result == null")
     public Classroom getClassroomById(UUID id) {
         if (id == null) {
             return null;
