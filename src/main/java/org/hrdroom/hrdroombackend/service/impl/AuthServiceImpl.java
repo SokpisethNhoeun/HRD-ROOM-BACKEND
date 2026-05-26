@@ -258,11 +258,13 @@ public class AuthServiceImpl implements AuthService {
             throw new BadRequestException("Invalid verification code");
         }
 
-        user.getFirst().setEmailVerified(true);
-        adminClient.realm(keycloak.getRealm())
-                .users()
-                .get(user.getFirst().getId())
-                .update(user.getFirst());
+        if(action.equals(OTP_ACTION.REGISTRATION)){
+            user.getFirst().setEmailVerified(true);
+            adminClient.realm(keycloak.getRealm())
+                    .users()
+                    .get(user.getFirst().getId())
+                    .update(user.getFirst());
+        }
 
         redisTemplate.delete(email);
 
@@ -271,7 +273,6 @@ public class AuthServiceImpl implements AuthService {
             redisTemplate.opsForValue().set(token, token,Duration.ofMinutes(8));
             return token;
         }
-
 
         return null;
     }

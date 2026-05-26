@@ -114,7 +114,7 @@ public class AuthController {
     @PostMapping("/otp/verify")
     public ResponseEntity<ApiResponse<?>> otpCodeVerification(@Valid @RequestBody OtpVerifyRequest request) {
 
-        String forgotPasswordToken = authService.verifyOtpCode(request.getEmail(), request.getCode(),OTP_ACTION.FORGOT_PASSWORD);
+        String forgotPasswordToken = authService.verifyOtpCode(request.getEmail(), request.getCode(),OTP_ACTION.valueOf(request.getAction()));
 
         if(forgotPasswordToken != null) {
 
