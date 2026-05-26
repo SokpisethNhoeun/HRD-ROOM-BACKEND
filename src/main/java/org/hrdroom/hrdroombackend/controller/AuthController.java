@@ -90,12 +90,13 @@ public class AuthController {
     }
 
     @Operation(
-            summary = "Resend OTP code",
-            description = "Sends a new OTP verification code to the provided email address based on the requested OTP action, such as registration verification or password reset."
+            summary = "Send OTP code",
+            description = "Sends a new OTP verification code to the provided email address."
     )
-    @PostMapping("/otp/resend")
+    @PostMapping("/otp/send")
     public ResponseEntity<ApiResponse<Void>> resendOTPCode(@Valid @RequestBody OtpResendRequest request) {
-        authService.sendOtpVerificationCode(request.getEmail(), OTP_ACTION.valueOf(request.getAction()));
+
+        authService.sendOtpVerificationCode(request.getEmail());
 
         return ResponseEntity.ok(ApiResponse.<Void>builder()
                 .message("OTP code has been sent successfully. please check your mailbox.")
@@ -113,7 +114,7 @@ public class AuthController {
     @PostMapping("/otp/verify")
     public ResponseEntity<ApiResponse<?>> otpCodeVerification(@Valid @RequestBody OtpVerifyRequest request) {
 
-        String forgotPasswordToken = authService.verifyOtpCode(request.getEmail(), request.getCode(),OTP_ACTION.valueOf(request.getAction()));
+        String forgotPasswordToken = authService.verifyOtpCode(request.getEmail(), request.getCode(),OTP_ACTION.FORGOT_PASSWORD);
 
         if(forgotPasswordToken != null) {
 
@@ -138,16 +139,6 @@ public class AuthController {
                 .code(SuccessCode.SUCCESS.name())
                 .timestamp(Instant.now())
                 .build());
-    }
-
-    @Operation(
-            summary = "Request forgot password",
-            description = "Starts the forgot password process by validating the user's email and sending an OTP or reset verification code."
-    )
-    @PostMapping("/password/forgot")
-    public ResponseEntity<ApiResponse<String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        authService.forgotPassword(request);
-        return ResponseEntity.ok(ApiResponse.any("The forgot password has been processed successfully."));
     }
 
     @Operation(

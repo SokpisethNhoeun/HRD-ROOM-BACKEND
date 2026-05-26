@@ -158,7 +158,7 @@ public class AuthServiceImpl implements AuthService {
                     .generation(activeYear.getGeneration())
                     .build();
 
-            sendOtpVerificationCode(user.getEmail(), OTP_ACTION.REGISTRATION);
+            sendOtpVerificationCode(user.getEmail());
 
             UUID roleId = roleRepository.findRoleIdByName(UserRole.STUDENT.getValue().toLowerCase());
 
@@ -221,7 +221,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public void sendOtpVerificationCode(String email, OTP_ACTION action){
+    public void sendOtpVerificationCode(String email){
 
         List<UserRepresentation> user = adminClient.realm(keycloak.getRealm())
                 .users()
@@ -231,25 +231,16 @@ public class AuthServiceImpl implements AuthService {
             throw new ResourceNotFoundException("Invalid email! This email are not registered.");
         }
 
-        if (action == OTP_ACTION.REGISTRATION && user.getFirst().isEmailVerified()) {
-            throw new BadRequestException("This account is already verified. You can login now.");
-        }
-
-        if (action == OTP_ACTION.FORGOT_PASSWORD && !user.getFirst().isEmailVerified()) {
-            throw new BadRequestException("Please verify your account before resetting your password.");
-        }
-
         String code = OtpCode.generate();
 
-        redisTemplate.opsForValue().set(switch (action){
-            case REGISTRATION -> "otp:registration:" + email;
-            case FORGOT_PASSWORD -> "otp:forgot-password:" + email;
-        }, code, Duration.ofMinutes(5));
+        if(redisTemplate.hasKey(email)){
+            redisTemplate.delete(email);
+        }
 
-        mailUtils.sendMail(user.getFirst().getEmail(), switch (action){
-            case REGISTRATION -> "OTP verification code";
-            case FORGOT_PASSWORD -> "Password reset OTP code";
-        }, user.getFirst().getFirstName() + " " + user.getFirst().getLastName(), code);
+        redisTemplate.opsForValue().set(email, code, Duration.ofMinutes(5));
+
+        mailUtils.sendMail(user.getFirst().getEmail(), "OTP verification code",
+                user.getFirst().getFirstName() + " " + user.getFirst().getLastName(), code);
     }
 
     @Override
@@ -293,7 +284,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public void forgotPassword(ForgotPasswordRequest request) {
-        sendOtpVerificationCode(request.getEmail(), OTP_ACTION.FORGOT_PASSWORD);
+        sendOtpVerificationCode(request.getEmail());
     }
 
     @Override
