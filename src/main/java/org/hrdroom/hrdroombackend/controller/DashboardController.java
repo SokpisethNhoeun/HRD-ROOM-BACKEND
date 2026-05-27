@@ -9,12 +9,14 @@ import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.CurrentTaskResponse;
 import org.hrdroom.hrdroombackend.model.response.RecentTaskResponse;
 import org.hrdroom.hrdroombackend.model.response.ReminderResponse;
+import org.hrdroom.hrdroombackend.model.response.StudentDashboardResponse;
 import org.hrdroom.hrdroombackend.model.response.StudentInfoResponse;
 import org.hrdroom.hrdroombackend.model.response.StudentProgressResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionDonutResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionTrendResponse;
 import org.hrdroom.hrdroombackend.model.response.WeeklyVsRequiredResponse;
 import org.hrdroom.hrdroombackend.service.DashboardService;
+import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,12 +32,17 @@ import java.util.List;
 public class DashboardController {
 
     private final DashboardService dashboardService;
+    private final UserAuthenticated userAuthenticated;
 
     @GetMapping
     @Operation(summary = "Get the authenticated user's dashboard (Teacher or Student)")
     public ApiResponse<Object> getDashboard() {
+        String role = userAuthenticated.getCurrentUser().getRole();
+        String message = "teacher".equalsIgnoreCase(role)
+                ? "Teacher dashboard retrieved successfully"
+                : "Dashboard retrieved successfully";
         return ApiResponse.success(
-                "Dashboard retrieved successfully",
+                message,
                 dashboardService.getDashboard()
         );
     }
@@ -105,6 +112,16 @@ public class DashboardController {
     // ============================================================
     // Student-specific panels (Now under root /dashboard)
     // ============================================================
+
+    @GetMapping("/student")
+    @PreAuthorize("hasAuthority('student')")
+    @Operation(summary = "Get the student dashboard")
+    public ApiResponse<StudentDashboardResponse> getStudentDashboard() {
+        return ApiResponse.success(
+                "Student dashboard retrieved successfully",
+                dashboardService.getStudentDashboard()
+        );
+    }
 
     @GetMapping("/info")
     @PreAuthorize("hasAuthority('student')")

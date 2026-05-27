@@ -20,6 +20,7 @@ import org.hrdroom.hrdroombackend.model.response.SubmissionDonutResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionTrendPointResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionTrendResponse;
 import org.hrdroom.hrdroombackend.model.response.TeacherDashboardResponse;
+import org.hrdroom.hrdroombackend.model.response.TeacherDashboardSummaryResponse;
 import org.hrdroom.hrdroombackend.model.response.TeacherSuggestionStatsResponse;
 import org.hrdroom.hrdroombackend.model.response.TeacherSummaryResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
@@ -39,6 +40,7 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +52,7 @@ import java.util.UUID;
 @Slf4j
 public class DashboardServiceImpl implements DashboardService {
 
-    private static final int AT_RISK_THRESHOLD = 70;
+    private static final int AT_RISK_THRESHOLD = 60;
     private static final int RECENT_TASKS_LIMIT = 4;
     private static final int CURRENT_TASKS_LIMIT = 2;
     private static final int AT_RISK_STUDENTS_LIMIT = 3;
@@ -107,7 +109,7 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     public TeacherDashboardResponse getTeacherDashboard() {
         return new TeacherDashboardResponse(
-                getTeacherSummary(),
+                buildTeacherDashboardSummary(loadTeacherContext()),
                 getTeacherSubmissionTrend(),
                 getTeacherRecentTasks(),
                 getTeacherStudentProgress(),
@@ -196,6 +198,59 @@ public class DashboardServiceImpl implements DashboardService {
         return new TeacherSummaryResponse(totalTasks, totalSubmissionRate, lateSubmissionRate, atRisk);
     }
 
+    private TeacherDashboardSummaryResponse buildTeacherDashboardSummary(TeacherContext ctx) {
+        Map<String, Object> metrics = dashboardRepository.findTeacherDashboardSummaryMetrics(ctx.teacherId());
+        WeekRange previousWeek = new WeekRange(
+                ctx.week().start().minus(7, ChronoUnit.DAYS),
+                ctx.week().start()
+        );
+        Map<String, Object> weeklyRates = dashboardRepository.findTeacherDashboardWeeklyRates(
+                ctx.teacherId(),
+                ctx.week().start(),
+                ctx.week().end(),
+                previousWeek.start(),
+                previousWeek.end()
+        );
+
+        double currentSubmissionRate = rate(
+                asInt(weeklyRates, "current_submitted_count"),
+                asInt(weeklyRates, "current_expected_count")
+        );
+        double previousSubmissionRate = rate(
+                asInt(weeklyRates, "previous_submitted_count"),
+                asInt(weeklyRates, "previous_expected_count")
+        );
+        double currentLateRate = rate(
+                asInt(weeklyRates, "current_late_count"),
+                asInt(weeklyRates, "current_submitted_count")
+        );
+        double previousLateRate = rate(
+                asInt(weeklyRates, "previous_late_count"),
+                asInt(weeklyRates, "previous_submitted_count")
+        );
+
+        return new TeacherDashboardSummaryResponse(
+                new TeacherDashboardSummaryResponse.TotalTasks(
+                        asInt(metrics, "total_tasks"),
+                        asInt(metrics, "total_classes")
+                ),
+                new TeacherDashboardSummaryResponse.ValueMetric(asInt(metrics, "active_tasks")),
+                buildRateMetric(currentSubmissionRate, previousSubmissionRate),
+                buildRateMetric(currentLateRate, previousLateRate),
+                new TeacherDashboardSummaryResponse.ValueMetric(asInt(metrics, "at_risk_count"))
+        );
+    }
+
+    private TeacherDashboardSummaryResponse.RateMetric buildRateMetric(double current, double previous) {
+        double delta = roundToTwo(current - previous);
+        return new TeacherDashboardSummaryResponse.RateMetric(
+                current,
+                roundToTwo(Math.abs(delta)),
+                changeDirection(delta),
+                "vs last week"
+        );
+    }
+
     private List<RecentTaskResponse> buildRecentTasks(List<Map<String, Object>> rows) {
         List<RecentTaskResponse> out = new ArrayList<>(rows.size());
         for (Map<String, Object> r : rows) {
@@ -281,13 +336,18 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     public StudentDashboardResponse getStudentDashboard() {
+        StudentContext ctx = loadStudentContext();
+        Map<String, Object> summary = dashboardRepository.findStudentDashboardSummary(
+                ctx.userId(), ctx.academicYearId(), ctx.month().start(), ctx.month().end());
         return new StudentDashboardResponse(
-                getStudentInfo(),
-                getStudentSummary(),
-                getStudentSubmissionTrendsDonut(),
-                getStudentSubmissionTrend(),
-                getStudentWeeklyVsRequiredProgress(),
-                getStudentActivityLogs()
+                buildStudentDashboardInfo(ctx.user()),
+                buildStudentDashboardSummary(summary),
+                buildScoreTrendOverTasks(dashboardRepository.findStudentScoreTrendOverTasks(
+                        ctx.userId(), ctx.academicYearId())),
+                buildStudentDashboardDonut(summary),
+                buildWeeklyLoggedVsRequiredHours(dashboardRepository.findStudentWeeklyLoggedVsRequiredHours(
+                        ctx.userId(), ctx.academicYearId())),
+                activityLogService.getActivityLogs(ctx.userId(), ACTIVITY_LOGS_LIMIT)
         );
     }
 
@@ -341,7 +401,103 @@ public class DashboardServiceImpl implements DashboardService {
         }
         UUID academicYearId = resolveAcademicYearId(me, user);
         WeekRange week = currentIsoWeek(user.getTimeZone());
-        return new StudentContext(userId, academicYearId, week, user);
+        MonthRange month = currentMonth(user.getTimeZone());
+        return new StudentContext(userId, academicYearId, week, month, user);
+    }
+
+    private StudentDashboardResponse.Student buildStudentDashboardInfo(User user) {
+        ClassroomMeta meta = resolveClassroom(user.getClassroomId());
+        return new StudentDashboardResponse.Student(
+                user.getUserId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getProfileImage(),
+                user.getClassroomId(),
+                meta.name(),
+                meta.abbre()
+        );
+    }
+
+    private StudentDashboardResponse.Summary buildStudentDashboardSummary(Map<String, Object> row) {
+        int totalTasks = asInt(row, "total_tasks");
+        int activeNow = asInt(row, "active_now");
+        int submitted = asInt(row, "submitted_count");
+        int onTime = asInt(row, "on_time_count");
+        int completionRate = totalTasks == 0 ? 0 : Math.round(submitted * 100f / totalTasks);
+
+        return new StudentDashboardResponse.Summary(
+                new StudentDashboardResponse.TaskAssigned(totalTasks, activeNow),
+                new StudentDashboardResponse.TaskCompleted(submitted, completionRate),
+                new StudentDashboardResponse.TotalHoursLogged(
+                        asDouble(row, "total_hours_logged"),
+                        asDouble(row, "this_month_hours")
+                ),
+                new StudentDashboardResponse.OnTimeRate(onTime, onTime, submitted)
+        );
+    }
+
+    private StudentDashboardResponse.ScoreTrendOverTasks buildScoreTrendOverTasks(List<Map<String, Object>> rows) {
+        List<StudentDashboardResponse.ScoreTrendPoint> data = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            data.add(new StudentDashboardResponse.ScoreTrendPoint(
+                    asUuid(row, "task_id"),
+                    asString(row, "task_label"),
+                    asIntegerOrNull(row, "your_score"),
+                    asIntegerOrNull(row, "class_average_score"),
+                    null
+            ));
+        }
+        return new StudentDashboardResponse.ScoreTrendOverTasks(
+                "Score Trend over Tasks",
+                "Shows how the student's scores have changed task by task",
+                "Task",
+                "Score (%)",
+                List.of(
+                        new LegendItemResponse("yourScore", "Your Score"),
+                        new LegendItemResponse("classAverageScore", "Class Average")
+                ),
+                data
+        );
+    }
+
+    private StudentDashboardResponse.SubmissionTrendsDonut buildStudentDashboardDonut(Map<String, Object> row) {
+        int onTime = asInt(row, "on_time_count");
+        int late = asInt(row, "late_count");
+        int missed = asInt(row, "missed_count");
+        int total = onTime + late + missed;
+
+        List<StudentDashboardResponse.SubmissionTrendSegment> data = List.of(
+                new StudentDashboardResponse.SubmissionTrendSegment("MISSED", "Missed", missed, percentage(missed, total)),
+                new StudentDashboardResponse.SubmissionTrendSegment("ON_TIME", "On Time", onTime, percentage(onTime, total)),
+                new StudentDashboardResponse.SubmissionTrendSegment("LATE", "Late", late, percentage(late, total))
+        );
+        return new StudentDashboardResponse.SubmissionTrendsDonut(
+                "Submission Trends",
+                asDoubleOrNull(row, "avg_score_percentage"),
+                "Overall",
+                data
+        );
+    }
+
+    private StudentDashboardResponse.WeeklyVsRequiredProgress buildWeeklyLoggedVsRequiredHours(List<Map<String, Object>> rows) {
+        List<StudentDashboardResponse.WeeklyVsRequiredPoint> data = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            data.add(new StudentDashboardResponse.WeeklyVsRequiredPoint(
+                    "Week " + asInt(row, "week_number"),
+                    asDouble(row, "logged_hours"),
+                    asDouble(row, "required_hours")
+            ));
+        }
+        return new StudentDashboardResponse.WeeklyVsRequiredProgress(
+                "Weekly vs Required Progress",
+                "Week",
+                "Hours",
+                List.of(
+                        new LegendItemResponse("loggedHours", "Logged"),
+                        new LegendItemResponse("requiredHours", "Required")
+                ),
+                data
+        );
     }
 
     private StudentInfoResponse buildStudentInfo(User user) {
@@ -489,12 +645,48 @@ public class DashboardServiceImpl implements DashboardService {
         return new WeekRange(start, end);
     }
 
+    private MonthRange currentMonth(String timeZone) {
+        ZoneId tz;
+        try {
+            tz = ZoneId.of(Optional.ofNullable(timeZone).filter(s -> !s.isBlank()).orElse("UTC"));
+        } catch (Exception e) {
+            tz = ZoneId.of("UTC");
+        }
+        LocalDate firstDay = LocalDate.now(tz).withDayOfMonth(1);
+        Instant start = firstDay.atStartOfDay(tz).toInstant();
+        Instant end = firstDay.plusMonths(1).atStartOfDay(tz).toInstant();
+        return new MonthRange(start, end);
+    }
+
     private static int asInt(Map<String, Object> row, String key) {
         if (row == null) return 0;
         Object v = row.get(key);
         if (v == null) return 0;
         if (v instanceof Number n) return n.intValue();
         try { return Integer.parseInt(v.toString()); } catch (Exception e) { return 0; }
+    }
+
+    private static double rate(int value, int total) {
+        return total == 0 ? 0.0 : roundToTwo(value * 100.0 / total);
+    }
+
+    private static String changeDirection(double delta) {
+        if (delta > 0) return "INCREASE";
+        if (delta < 0) return "DECREASE";
+        return "NO_CHANGE";
+    }
+
+    private static Integer asIntegerOrNull(Map<String, Object> row, String key) {
+        if (row == null) return null;
+        Object v = row.get(key);
+        if (v == null) return null;
+        if (v instanceof Number n) return n.intValue();
+        try { return Integer.parseInt(v.toString()); } catch (Exception e) { return null; }
+    }
+
+    private static Double asDouble(Map<String, Object> row, String key) {
+        Double value = asDoubleOrNull(row, key);
+        return value == null ? 0.0 : roundToTwo(value);
     }
 
     private static Double asDoubleOrNull(Map<String, Object> row, String key) {
@@ -504,6 +696,14 @@ public class DashboardServiceImpl implements DashboardService {
         if (v instanceof BigDecimal bd) return bd.doubleValue();
         if (v instanceof Number n) return n.doubleValue();
         try { return Double.parseDouble(v.toString()); } catch (Exception e) { return null; }
+    }
+
+    private static Double percentage(int count, int total) {
+        return total == 0 ? 0.0 : roundToTwo(count * 100.0 / total);
+    }
+
+    private static Double roundToTwo(double value) {
+        return Math.round(value * 100.0) / 100.0;
     }
 
     private static UUID asUuid(Map<String, Object> row, String key) {
@@ -537,6 +737,7 @@ public class DashboardServiceImpl implements DashboardService {
 
     private record ClassroomMeta(String name, String abbre) {}
     private record WeekRange(Instant start, Instant end) {}
+    private record MonthRange(Instant start, Instant end) {}
     private record TeacherContext(UUID teacherId, WeekRange week) {}
-    private record StudentContext(UUID userId, UUID academicYearId, WeekRange week, User user) {}
+    private record StudentContext(UUID userId, UUID academicYearId, WeekRange week, MonthRange month, User user) {}
 }

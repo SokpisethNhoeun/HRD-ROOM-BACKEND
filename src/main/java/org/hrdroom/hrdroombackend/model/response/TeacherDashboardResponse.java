@@ -12,7 +12,7 @@ import java.util.List;
 @NoArgsConstructor
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class TeacherDashboardResponse {
-    private TeacherSummaryResponse summary;
+    private TeacherDashboardSummaryResponse summary;
     private SubmissionTrendResponse submissionTrend;
     private List<RecentTaskResponse> recentTasks;
     private List<StudentProgressResponse> studentProgress;

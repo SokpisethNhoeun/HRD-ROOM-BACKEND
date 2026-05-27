@@ -60,7 +60,7 @@ public class ReportServiceImpl implements ReportService {
 
     private static final int TOP_PERFORMERS_LIMIT = 5;
     private static final int AT_RISK_LIMIT = 3;
-    private static final int AT_RISK_THRESHOLD = 70;
+    private static final int AT_RISK_THRESHOLD = 60;
     private static final DateTimeFormatter PERIOD_FORMATTER =
             DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH);
 
