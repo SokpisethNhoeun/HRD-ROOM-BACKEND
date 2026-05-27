@@ -155,7 +155,7 @@ public class UserProfileServiceImpl implements UserProfileService {
                 ? userRequest.getProfileImageUrl()
                 : existingUser.getProfileImage();
 
-        attributes.put("gender", List.of(userRequest.getGender().toLowerCase()));
+        attributes.put("gender", List.of(userRequest.getGender().name().toLowerCase()));
         attributes.put("birthdate", List.of(userRequest.getBirthdate().toString()));
         attributes.put("address", List.of(userRequest.getAddress() != null ? userRequest.getAddress() : ""));
         attributes.put("profileImageUrl", List.of(finalProfileImageUrl != null ? finalProfileImageUrl : ""));

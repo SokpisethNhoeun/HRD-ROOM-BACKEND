@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hrdroom.hrdroombackend.model.enumeration.NotificationType;
 
 import java.util.List;
 import java.util.UUID;
@@ -21,10 +22,11 @@ public class NotificationRequest {
     private String content;
     
     @NotBlank(message = "Type is required")
-    private String type;
+    private NotificationType type;
     
     private UUID senderId;
     private String senderName;
     
     private List<UUID> userIds;
 }
+

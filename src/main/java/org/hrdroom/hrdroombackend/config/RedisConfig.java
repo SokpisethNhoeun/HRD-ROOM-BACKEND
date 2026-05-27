@@ -24,25 +24,20 @@ public class RedisConfig {
         return new StringRedisTemplate(connectionFactory);
     }
 
-    /**
-     * Configure Spring Cache to use JSON serialization for values.
-     * Includes "Default Typing" to preserve class information, preventing ClassCastException (LinkedHashMap).
-     * IMPORTANT: You MUST flush your Redis cache (redis-cli flushall) after applying this change
-     * to remove old data that lacks type information.
-     */
     @Bean
     public RedisCacheConfiguration cacheConfiguration(ObjectMapper objectMapper) {
-        // Create a specialized ObjectMapper for Redis
+
         ObjectMapper redisMapper = objectMapper.copy();
         
-        // Ignore unknown properties during deserialization for better compatibility
+        // Ignore unknown properties during deserialization
         redisMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        // Always use Long for integers to avoid ClassCastException in generic maps
+        redisMapper.configure(DeserializationFeature.USE_LONG_FOR_INTS, true);
         
         PolymorphicTypeValidator ptv = BasicPolymorphicTypeValidator.builder()
                 .allowIfBaseType(Object.class)
                 .build();
-        
-        // Use NON_FINAL with explicit property for type info
+
         redisMapper.activateDefaultTyping(ptv, ObjectMapper.DefaultTyping.NON_FINAL, JsonTypeInfo.As.PROPERTY);
 
         return RedisCacheConfiguration.defaultCacheConfig()

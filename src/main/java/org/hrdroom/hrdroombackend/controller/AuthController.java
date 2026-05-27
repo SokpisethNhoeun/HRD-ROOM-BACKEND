@@ -83,7 +83,7 @@ public class AuthController {
             summary = "Logout user",
             description = "Logs out the current user by invalidating or removing the provided refresh token/session information."
     )
-    @PostMapping("/logout")
+    @PutMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(@Valid @RequestBody LogoutRequest logoutRequest) {
         authService.logout(logoutRequest);
         return ResponseEntity.ok(ApiResponse.<Void>builder()

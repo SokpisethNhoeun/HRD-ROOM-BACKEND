@@ -27,11 +27,11 @@ public interface CalendarEventRepository {
     })
     CalendarEvent insert(CalendarEvent calendarEvent);
 
-    @Select("SELECT * FROM calendar_events WHERE calendar_event_id = #{calendarEventId}")
+    @Select("SELECT * FROM calendar_events WHERE is_deleted = false AND calendar_event_id = #{calendarEventId}")
     @ResultMap("CalendarEventMap")
     CalendarEvent findById(UUID calendarEventId);
 
-    @Select("SELECT * FROM calendar_events WHERE user_id = #{userId} ORDER BY start_at ASC")
+    @Select("SELECT * FROM calendar_events WHERE user_id = #{userId} AND is_deleted = false ORDER BY start_at ASC")
     @ResultMap("CalendarEventMap")
     List<CalendarEvent> findByUserId(UUID userId);
 
@@ -48,10 +48,10 @@ public interface CalendarEventRepository {
     """)
     void update(CalendarEvent calendarEvent);
 
-    @Delete("DELETE FROM calendar_events WHERE calendar_event_id = #{calendarEventId}")
+    @Update("UPDATE calendar_events SET is_deleted = true WHERE calendar_event_id = #{calendarEventId}")
     void delete(UUID calendarEventId);
 
-    @Select("SELECT * FROM calendar_events WHERE assessment_id = #{assessmentId}")
+    @Select("SELECT * FROM calendar_events WHERE assessment_id = #{assessmentId} AND is_deleted = false")
     @ResultMap("CalendarEventMap")
     CalendarEvent findByAssessmentId(UUID assessmentId);
 }
