@@ -9,7 +9,6 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.hrdroom.hrdroombackend.model.enumeration.OTP_ACTION;
 import org.hrdroom.hrdroombackend.utils.ValidationUtils;
 
 @Data
@@ -26,6 +25,6 @@ public class OtpVerifyRequest {
 
     @NotNull(message = "action" + ValidationUtils.Messages.IS_REQUIRED)
     @Pattern(regexp = ValidationUtils.Regex.OTP_ACTION, message = "action invalid format")
-    @Schema(example = "REGISTRATION")
+    @Schema(example = "REGISTRATION|FORGOT_PASSWORD")
     private String action;
 }

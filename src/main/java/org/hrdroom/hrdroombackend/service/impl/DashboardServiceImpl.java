@@ -20,6 +20,7 @@ import org.hrdroom.hrdroombackend.model.response.SubmissionDonutResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionTrendPointResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionTrendResponse;
 import org.hrdroom.hrdroombackend.model.response.TeacherDashboardResponse;
+import org.hrdroom.hrdroombackend.model.response.TeacherSuggestionStatsResponse;
 import org.hrdroom.hrdroombackend.model.response.TeacherSummaryResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.model.response.WeeklyVsRequiredPointResponse;
@@ -157,6 +158,18 @@ public class DashboardServiceImpl implements DashboardService {
     public ReminderResponse getTeacherReminder() {
         TeacherContext ctx = loadTeacherContext();
         return buildReminder(dashboardRepository.findReminderForAcademicYear(ctx.teacherId()));
+    }
+
+    @Override
+    public TeacherSuggestionStatsResponse getTeacherSuggestionStats() {
+        TeacherContext ctx = loadTeacherContext();
+        Map<String, Object> row = dashboardRepository.findTeacherSuggestionStats(ctx.teacherId());
+        return new TeacherSuggestionStatsResponse(
+                asInt(row, "high_gpa_students"),
+                asInt(row, "on_time_students"),
+                asInt(row, "late_students"),
+                asInt(row, "at_risk_students")
+        );
     }
 
     private TeacherContext loadTeacherContext() {

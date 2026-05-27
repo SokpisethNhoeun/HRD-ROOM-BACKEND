@@ -60,8 +60,11 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
     @Override
-    @Cacheable(value = "classroom", key = "#id")
+    @Cacheable(value = "classroom", key = "#id", condition = "#id != null", unless = "#result == null")
     public Classroom getClassroomById(UUID id) {
+        if (id == null) {
+            return null;
+        }
         try {
             String token = adminClient.tokenManager().getAccessTokenString();
             ExternalApiResponse<Classroom> response = classroomClient.getClassroomById(id, "Bearer " + token);

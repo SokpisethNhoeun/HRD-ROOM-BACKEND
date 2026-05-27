@@ -24,6 +24,8 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/" + AppConfig.API_VERSION + "/auth" )
@@ -88,12 +90,13 @@ public class AuthController {
     }
 
     @Operation(
-            summary = "Resend OTP code",
-            description = "Sends a new OTP verification code to the provided email address based on the requested OTP action, such as registration verification or password reset."
+            summary = "Send OTP code",
+            description = "Sends a new OTP verification code to the provided email address."
     )
-    @PostMapping("/otp/resend")
+    @PostMapping("/otp/send")
     public ResponseEntity<ApiResponse<Void>> resendOTPCode(@Valid @RequestBody OtpResendRequest request) {
-        authService.sendOtpVerificationCode(request.getEmail(), OTP_ACTION.valueOf(request.getAction()));
+
+        authService.sendOtpVerificationCode(request.getEmail());
 
         return ResponseEntity.ok(ApiResponse.<Void>builder()
                 .message("OTP code has been sent successfully. please check your mailbox.")
@@ -109,9 +112,24 @@ public class AuthController {
             description = "Verifies the OTP code sent to the user's email address for the selected OTP action."
     )
     @PostMapping("/otp/verify")
-    public ResponseEntity<ApiResponse<Void>> otpCodeVerification(@Valid @RequestBody OtpVerifyRequest request) {
+    public ResponseEntity<ApiResponse<?>> otpCodeVerification(@Valid @RequestBody OtpVerifyRequest request) {
 
-        authService.verifyOtpCode(request.getEmail(), request.getCode(),OTP_ACTION.valueOf(request.getAction()));
+        String forgotPasswordToken = authService.verifyOtpCode(request.getEmail(), request.getCode(),OTP_ACTION.valueOf(request.getAction()));
+
+        if(forgotPasswordToken != null) {
+
+            Map<String, String> payload = new HashMap<>();
+            payload.put("token", forgotPasswordToken);
+
+            return ResponseEntity.ok(ApiResponse.<Map<String, String>>builder()
+                    .message("You are successfully verified.")
+                    .payload(payload)
+                    .status(HttpStatus.OK.value())
+                    .isSuccess(true)
+                    .code(SuccessCode.SUCCESS.name())
+                    .timestamp(Instant.now())
+                    .build());
+        }
 
         return ResponseEntity.ok(ApiResponse.<Void>builder()
                 .message("You are successfully verified.")
@@ -121,16 +139,6 @@ public class AuthController {
                 .code(SuccessCode.SUCCESS.name())
                 .timestamp(Instant.now())
                 .build());
-    }
-
-    @Operation(
-            summary = "Request forgot password",
-            description = "Starts the forgot password process by validating the user's email and sending an OTP or reset verification code."
-    )
-    @PostMapping("/password/forgot")
-    public ResponseEntity<ApiResponse<String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        authService.forgotPassword(request);
-        return ResponseEntity.ok(ApiResponse.any("The forgot password has been processed successfully."));
     }
 
     @Operation(
@@ -154,7 +162,7 @@ public class AuthController {
     @PostMapping("/password/reset")
     public ResponseEntity<ApiResponse<String>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
 
-        authService.resetPassword(request, true);
+        authService.resetPassword(request);
 
         ApiResponse<String> response = ApiResponse.success("Reset password successfully");
 

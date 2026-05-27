@@ -177,20 +177,25 @@ public class GlobalException {
             MethodArgumentNotValidException ex,
             HttpServletRequest request
     ) {
-        List<ErrorDetails> errors = new ArrayList<>();
+        Map<String, ErrorDetails> errorMap = new LinkedHashMap<>();
 
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
-            errors.add(ErrorDetails.builder()
-                    .field(fieldError.getField())
-                    .reason("INVALID_" + fieldError.getField().toUpperCase() + "_FORMAT")
-                    .message(fieldError.getDefaultMessage())
-                    .allowedValues(null)
-                    .build());
+            String fieldName = fieldError.getField();
+            if (!errorMap.containsKey(fieldName)) {
+                errorMap.put(fieldName, ErrorDetails.builder()
+                        .field(fieldName)
+                        .reason("INVALID_" + fieldName.toUpperCase() + "_FORMAT")
+                        .message(fieldError.getDefaultMessage())
+                        .allowedValues(null)
+                        .build());
+            }
         }
+
+        List<ErrorDetails> errors = new ArrayList<>(errorMap.values());
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.<Void>builder()
-                        .message("One or more fields are invalid")
+                        .message("Validation failed")
                         .payload(null)
                         .status(HttpStatus.BAD_REQUEST.value())
                         .code(CommonErrorCode.VALIDATION_ERROR.name())
@@ -207,11 +212,20 @@ public class GlobalException {
             HttpServletRequest request
     ) {
 
-        List<ErrorDetails> errors = new ArrayList<>(ex.getFieldErrors());
+        Map<String, ErrorDetails> errorMap = new LinkedHashMap<>();
+
+        for (ErrorDetails errorDetail : ex.getFieldErrors()) {
+            String fieldName = errorDetail.getField();
+            if (!errorMap.containsKey(fieldName)) {
+                errorMap.put(fieldName, errorDetail);
+            }
+        }
+
+        List<ErrorDetails> errors = new ArrayList<>(errorMap.values());
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.<Void>builder()
-                        .message("One or more fields are invalid")
+                        .message("Validation failed")
                         .payload(null)
                         .status(HttpStatus.BAD_REQUEST.value())
                         .code(CommonErrorCode.VALIDATION_ERROR.name())
@@ -260,7 +274,7 @@ public class GlobalException {
             HttpServletRequest request
     ) {
 
-        List<ErrorDetails> errorDetails = new ArrayList<>();
+        Map<String, ErrorDetails> errorMap = new LinkedHashMap<>();
 
         ex.getConstraintViolations().forEach(violation -> {
             String fieldName = violation.getPropertyPath().toString();
@@ -269,20 +283,22 @@ public class GlobalException {
                 fieldName = fieldName.substring(fieldName.lastIndexOf(".") + 1);
             }
 
-            ErrorDetails err = ErrorDetails.builder()
-                    .field(fieldName)
-                    .reason("INVALID_" + fieldName.toUpperCase() + "_FORMAT")
-                    .message(violation.getMessage())
-                    .allowedValues(null)
-                    .build();
-
-            errorDetails.add(err);
-
+            if (!errorMap.containsKey(fieldName)) {
+                ErrorDetails err = ErrorDetails.builder()
+                        .field(fieldName)
+                        .reason("INVALID_" + fieldName.toUpperCase() + "_FORMAT")
+                        .message(violation.getMessage())
+                        .allowedValues(null)
+                        .build();
+                errorMap.put(fieldName, err);
+            }
         });
+
+        List<ErrorDetails> errorDetails = new ArrayList<>(errorMap.values());
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.builder()
-                        .message("One or more fields are invalid")
+                        .message("Validation failed")
                         .payload(null)
                         .status(HttpStatus.BAD_REQUEST.value())
                         .code(CommonErrorCode.VALIDATION_ERROR.name())

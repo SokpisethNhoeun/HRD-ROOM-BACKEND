@@ -5,6 +5,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hrdroom.hrdroombackend.mapper.ClassroomMapper;
 import org.hrdroom.hrdroombackend.model.entity.Classroom;
+import org.hrdroom.hrdroombackend.model.entity.User;
+import org.hrdroom.hrdroombackend.repository.RoleRepository;
+import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.AcademicYearService;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
 import org.hrdroom.hrdroombackend.exception.*;
@@ -42,6 +45,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -61,6 +65,9 @@ public class AuthServiceImpl implements AuthService {
     private final UserMapper userMapper;
     private final ClassroomService classroomService;
     private final ClassroomMapper classroomMapper;
+    private final JwtHelper jwtHelper;
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
 
     @Override
     public LoginResponse login(@NonNull LoginRequest loginRequest) {
@@ -86,6 +93,10 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public UserResponse register(RegisterRequest request) {
+
+        if (userRepository.findByEmail(request.getEmail()) != null) {
+            throw new ConflictException("Email already exists");
+        }
 
         UserRepresentation user = buildUserRepresentation(request);
 
@@ -140,23 +151,48 @@ public class AuthServiceImpl implements AuthService {
                             || roleRepresentation.getName().equals(UserRole.TEACHER.getValue().toLowerCase()))
                     .map(RoleRepresentation::getName).toList().stream().findFirst();
 
+            AcademicYear activeYear = academicYearService.getActiveAcademicYear();
             ActiveAcademicYearResponse academicYear = ActiveAcademicYearResponse.builder()
-                                                    .academicYearId(UUID.fromString(newUser.getAttributes().get("activeAcademicYearId").getFirst()))
-                                                    .name(newUser.getAttributes().get("academicYearName").getFirst())
-                                                    .generation(Long.parseLong(newUser.getAttributes().get("generation").getFirst()))
-                                                    .build();
+                    .academicYearId(activeYear.getAcademicYearId())
+                    .name(activeYear.getName())
+                    .generation(activeYear.getGeneration())
+                    .build();
 
-            sendOtpVerificationCode(user.getEmail(), OTP_ACTION.REGISTRATION);
+            sendOtpVerificationCode(user.getEmail());
+
+            UUID roleId = roleRepository.findRoleIdByName(UserRole.STUDENT.getValue().toLowerCase());
+
+            User userEntity = User.builder()
+                    .keycloakUserId(UUID.fromString(userId))
+                    .username(newUser.getUsername())
+                    .firstName(newUser.getFirstName())
+                    .lastName(newUser.getLastName())
+                    .email(newUser.getEmail())
+                    .gender(newUser.getAttributes().get("gender") != null ? newUser.getAttributes().get("gender").getFirst() : request.getGender().toLowerCase())
+                    .birthdate(request.getBirthdate())
+                    .address(newUser.getAttributes().get("userAddress") != null ? newUser.getAttributes().get("userAddress").getFirst() : "")
+                    .profileImage(newUser.getAttributes().get("profileImageUrl") != null ? newUser.getAttributes().get("profileImageUrl").getFirst() : "")
+                    .isVerified(newUser.isEmailVerified())
+                    .isDeleted(false)
+                    .timeZone(TimeZone.getDefault().getDisplayName())
+                    .createdAt(Instant.now())
+                    .roleId(roleId)
+                    .academicYearId(classroom.getAcademicYearId())
+                    .classroomId(request.getClassroomId())
+                    .build();
+
+            userRepository.insertUser(userEntity);
 
             return UserResponse.builder()
                     .userId(UUID.fromString(userId))
                     .firstName(newUser.getFirstName())
                     .lastName(newUser.getLastName())
                     .username(newUser.getUsername())
-                    .birthdate(LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()))
-                    .gender(newUser.getAttributes().get("gender").getFirst())
+                    .birthdate(newUser.getAttributes().get("birthdate") != null ? LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()) : request.getBirthdate())
+                    .gender(newUser.getAttributes().get("gender") != null ? newUser.getAttributes().get("gender").getFirst() : request.getGender().toLowerCase())
                     .email(newUser.getEmail())
                     .isVerified(newUser.isEmailVerified())
+                    .address(newUser.getAttributes().get("userAddress") != null ? newUser.getAttributes().get("userAddress").getFirst() : "")
                     .role(realmRole.orElse(null))
                     .activeAcademicYearId(academicYear)
                     .classroom(classroomMapper.toClassroomProfileResponse(classroom))
@@ -186,7 +222,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public void sendOtpVerificationCode(String email, OTP_ACTION action){
+    public void sendOtpVerificationCode(String email){
 
         List<UserRepresentation> user = adminClient.realm(keycloak.getRealm())
                 .users()
@@ -194,32 +230,22 @@ public class AuthServiceImpl implements AuthService {
 
         if(user.isEmpty()){
             throw new ResourceNotFoundException("Invalid email! This email are not registered.");
-        }
-
-        if (action == OTP_ACTION.REGISTRATION && user.getFirst().isEmailVerified()) {
-            throw new BadRequestException("This account is already verified. You can login now.");
-        }
-
-        if (action == OTP_ACTION.FORGOT_PASSWORD && !user.getFirst().isEmailVerified()) {
-            throw new BadRequestException("Please verify your account before resetting your password.");
         }
 
         String code = OtpCode.generate();
 
-        redisTemplate.opsForValue().set(switch (action){
-            case REGISTRATION -> "otp:registration:" + email;
-            case FORGOT_PASSWORD -> "otp:forgot-password:" + email;
-        }, code, Duration.ofMinutes(5));
+        if(redisTemplate.hasKey(email)){
+            redisTemplate.delete(email);
+        }
 
-        mailUtils.sendMail(user.getFirst().getEmail(), switch (action){
-            case REGISTRATION -> "OTP verification code";
-            case FORGOT_PASSWORD -> "Password reset OTP code";
-        }, user.getFirst().getFirstName() + " " + user.getFirst().getLastName(), code);
+        redisTemplate.opsForValue().set(email, code, Duration.ofMinutes(5));
 
+        mailUtils.sendMail(user.getFirst().getEmail(), "OTP verification code",
+                user.getFirst().getFirstName() + " " + user.getFirst().getLastName(), code);
     }
 
     @Override
-    public void verifyOtpCode(String email, String verificationCode, OTP_ACTION action){
+    public String verifyOtpCode(String email, String verificationCode, OTP_ACTION action){
 
         List<UserRepresentation> user = adminClient.realm(keycloak.getRealm())
                 .users()
@@ -229,47 +255,35 @@ public class AuthServiceImpl implements AuthService {
             throw new ResourceNotFoundException("Invalid email! This email are not registered.");
         }
 
-        if(!verificationCode.equals(redisTemplate.opsForValue().get(switch (action){
-            case REGISTRATION -> "otp:registration:" + email;
-            case FORGOT_PASSWORD -> "otp:forgot-password:" + email;
-        }))){
+        if(!verificationCode.equals(redisTemplate.opsForValue().get(email))){
             throw new BadRequestException("Invalid verification code");
         }
 
-        user.getFirst().setEmailVerified(true);
-        adminClient.realm(keycloak.getRealm())
-                .users()
-                .get(user.getFirst().getId())
-                .update(user.getFirst());
+        if(action.equals(OTP_ACTION.REGISTRATION)){
+            user.getFirst().setEmailVerified(true);
+            adminClient.realm(keycloak.getRealm())
+                    .users()
+                    .get(user.getFirst().getId())
+                    .update(user.getFirst());
+        }
 
-        redisTemplate.delete(switch (action){
-            case REGISTRATION -> "otp:registration:" + email;
-            case FORGOT_PASSWORD -> "otp:forgot-password:" + email;
-        });
+        redisTemplate.delete(email);
+
+        if(action.equals(OTP_ACTION.FORGOT_PASSWORD)){
+            String token = jwtHelper.generateToken(email);
+            redisTemplate.opsForValue().set(token, token,Duration.ofMinutes(8));
+            return token;
+        }
+
+        return null;
     }
 
     @Override
-    public void forgotPassword(ForgotPasswordRequest request) {
-        sendOtpVerificationCode(request.getEmail(), OTP_ACTION.FORGOT_PASSWORD);
-    }
+    public void resetPassword(ResetPasswordRequest request) {
 
-    @Override
-    public void resetPassword(ResetPasswordRequest request, Boolean isResetPassword) {
-
-        if (isResetPassword == null) {
-            isResetPassword = true;
+        if(!jwtHelper.validateToken(request.getToken()) && redisTemplate.hasKey(request.getToken())){
+            throw new BadRequestException("Invalid token!");
         }
-
-        if(!request.getCode().equals(redisTemplate.opsForValue().get("otp:forgot-password:" + request.getEmail()))){
-            throw new BadRequestException("Invalid verification code");
-        }
-
-        UserRepresentation user = adminClient.realm(keycloak.getRealm())
-                .users()
-                .searchByEmail(request.getEmail(), true)
-                .stream()
-                .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Invalid email! This email are not registered."));
 
         if (!request.getNewPassword().equals(request.getConfirmNewPassword())) {
             throw new BadRequestException("The password and confirm new password do not match.");
@@ -280,12 +294,19 @@ public class AuthServiceImpl implements AuthService {
         newCredential.setValue(request.getNewPassword());
         newCredential.setTemporary(false);
 
+        String email = jwtHelper.extractEmail(request.getToken());
+
+        String userId = adminClient.realm(keycloak.getRealm())
+                .users()
+                .searchByEmail(email, true)
+                .getFirst().getId();
+
         adminClient.realm(keycloak.getRealm())
                 .users()
-                .get(user.getId())
+                .get(userId)
                 .resetPassword(newCredential);
 
-        redisTemplate.delete("otp:forgot-password:" + request.getEmail());
+        redisTemplate.delete(request.getToken());
     }
 
     @Override
@@ -442,6 +463,7 @@ public class AuthServiceImpl implements AuthService {
         attributes.put("birthdate", List.of(request.getBirthdate().toString()));
         attributes.put("gender", List.of(request.getGender().toLowerCase()));
         attributes.put("classroomId", List.of(request.getClassroomId().toString()));
+        attributes.put("userAddress", List.of(request.getAddress()));
 
         user.setAttributes(attributes);
 

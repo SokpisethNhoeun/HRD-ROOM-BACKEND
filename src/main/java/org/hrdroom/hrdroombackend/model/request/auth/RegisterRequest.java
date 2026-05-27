@@ -53,6 +53,9 @@ public class RegisterRequest {
     @Pattern(regexp = ValidationUtils.Regex.GENDER, message = "gender" + ValidationUtils.Messages.FORMAT_IS_INVALID)
     private String gender;
 
+    @Size(max = 500)
+    private String address;
+
     @NotNull(message = "classroomId" + ValidationUtils.Messages.IS_REQUIRED)
     private UUID classroomId;
 }
