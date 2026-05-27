@@ -30,7 +30,7 @@ public class ClassroomServiceImpl implements ClassroomService {
     private final ClassroomMapper classroomMapper;
 
     @Override
-    @Cacheable(value = "classrooms")
+    @Cacheable(value = "classrooms", unless = "#result == null")
     public List<ClassroomProfileResponse> getClassrooms() {
         try {
             String token = adminClient.tokenManager().getAccessTokenString();

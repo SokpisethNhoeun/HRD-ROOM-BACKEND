@@ -46,14 +46,14 @@ public class ActivityLogServiceImpl implements ActivityLogService {
     private final ObjectMapper objectMapper;
 
     @Override
-    @Cacheable(value = "activityLogs", key = "@userAuthenticated.currentUser.userId + '-' + #limit")
+    @Cacheable(value = "activityLogs", key = "@userAuthenticated.currentUser.userId + '-' + #limit", unless = "#result == null")
     public List<ActivityLogResponse> getMyActivityLogs(int limit) {
         UserResponse me = userAuthenticated.getCurrentUser();
         return getActivityLogs(me.getUserId(), limit);
     }
 
     @Override
-    @Cacheable(value = "activityLogs", key = "#userId + '-' + #limit")
+    @Cacheable(value = "activityLogs", key = "#userId + '-' + #limit", unless = "#result == null")
     public List<ActivityLogResponse> getActivityLogs(UUID userId, int limit) {
         int normalized = normalizeLimit(limit);
         List<UserActivityLog> logs = userActivityLogRepository.findLatestByUserId(userId, normalized);
@@ -111,7 +111,7 @@ public class ActivityLogServiceImpl implements ActivityLogService {
     }
 
     @Override
-    @Cacheable(value = "activityLog", key = "#id")
+    @Cacheable(value = "activityLog", key = "#id", unless = "#result == null")
     public ActivityLogResponse getActivityLogById(UUID id) {
         UserActivityLog log = userActivityLogRepository.findById(id);
         if (log == null) {
@@ -140,7 +140,7 @@ public class ActivityLogServiceImpl implements ActivityLogService {
     }
 
     @Override
-    @Cacheable(value = "activityLogSummary", key = "@userAuthenticated.currentUser.userId + '-' + #range")
+    @Cacheable(value = "activityLogSummary", key = "@userAuthenticated.currentUser.userId + '-' + #range", unless = "#result == null")
     public ActivityLogSummaryResponse summary(String range) {
         UserResponse me = userAuthenticated.getCurrentUser();
         Instant to = Instant.now();

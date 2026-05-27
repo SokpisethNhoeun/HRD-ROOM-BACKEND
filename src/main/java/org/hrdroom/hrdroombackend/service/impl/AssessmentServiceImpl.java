@@ -149,7 +149,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     }
 
     @Override
-    @Cacheable(value = "assessment", key = "#assessmentId")
+    @Cacheable(value = "assessment", key = "#assessmentId", unless = "#result == null")
     public AssessmentResponse getAssessmentById(UUID assessmentId) {
 
         UserResponse currentUser = userAuthenticated.getCurrentUser();
@@ -243,7 +243,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     }
 
     @Override
-    @Cacheable(value = "myAssessments", key = "@userAuthenticated.currentUser.userId")
+    @Cacheable(value = "myAssessments", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public List<AssessmentResponse> getMyAssessments() {
         UserResponse currentUser = userProfileService.getCurrentUserProfile();
 
@@ -514,7 +514,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     }
 
     @Override
-    @Cacheable(value = "assessments", key = "{#page, #size, #sortBy, #status, #type, #subjectId}")
+    @Cacheable(value = "assessments", key = "{#page, #size, #sortBy, #status, #type, #subjectId}", unless = "#result == null")
     public List<AssessmentResponse> getAllAssessments(Integer page, Integer size, AssessmentSortBy sortBy, 
                                                       AssessmentStatus status, AssessmentType type, UUID subjectId) {
 

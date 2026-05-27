@@ -84,19 +84,14 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
     @Override
     @Transactional
     public void syncUser(UserRepresentation kcUser) {
-        boolean foundByEmail = false;
 
         User existingUser = userRepository.findByEmail(kcUser.getEmail());
 
-        if (existingUser != null) {
-            foundByEmail = true;
-        }
-
         String roleName = extractRole(kcUser);
-        UUID roleId = roleRepository.findRoleIdByName(roleName);
+        UUID roleId = roleRepository.findRoleIdByName(roleName.toUpperCase());
 
         if(roleId == null) {
-            roleId = roleRepository.insertRole(roleName);
+            roleId = roleRepository.insertRole(roleName.toUpperCase());
         }
 
         String ayIdStr = extractAttribute(kcUser, "activeAcademicYearId");
@@ -147,9 +142,22 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
                 .stream()
                 .map(RoleRepresentation::getName).toList();
 
+        if(roles.contains("student") && roles.contains("teacher")) {
+            return "teacher";
+        }
+
+        if(roles.contains("teacher") && roles.contains("student") && roles.contains("admin")) {
+            return "admin";
+        }
+
         if (roles.contains("instructor") || roles.contains("teacher")) {
             return "teacher";
         }
+
+        if(roles.contains("admin")){
+            return "admin";
+        }
+
         return "student";
     }
 
