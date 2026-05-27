@@ -43,4 +43,6 @@ public interface MeetingRoomService {
     MeetingRoomPeerPresenceResponse joinMeetingRoomPeer(UUID meetingRoomId, @Valid MeetingRoomPeerJoinRequest request);
     MeetingRoomPeerPresenceResponse leaveMeetingRoomPeer(UUID meetingRoomId);
     MeetingRoomPeerPresenceResponse getActivePeers(UUID meetingRoomId);
+
+    String createLiveKitToken(UUID meetingRoomId);
 }

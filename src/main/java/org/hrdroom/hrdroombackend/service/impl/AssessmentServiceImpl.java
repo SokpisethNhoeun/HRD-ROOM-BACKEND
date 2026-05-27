@@ -149,7 +149,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     }
 
     @Override
-    @Cacheable(value = "assessment", key = "#assessmentId", unless = "#result == null")
+    @Cacheable(value = "assessment", key = "{#assessmentId, @userAuthenticated.currentUser.userId}", unless = "#result == null")
     public AssessmentResponse getAssessmentById(UUID assessmentId) {
 
         UserResponse currentUser = userAuthenticated.getCurrentUser();
@@ -158,6 +158,15 @@ public class AssessmentServiceImpl implements AssessmentService {
 
         if (assessment == null) {
             throw new ResourceNotFoundException("Assessment not found with id: " + assessmentId);
+        }
+
+        if (currentUser.getRole().equals(UserRole.STUDENT.getValue())) {
+            UUID classroomId = currentUser.getClassroom() != null ? currentUser.getClassroom().getClassroomId() : null;
+            if (classroomId == null || !assessmentAssignRepository.existsByClassroomIdAndAssessmentId(classroomId, assessmentId)) {
+                throw new ForbiddenAccessException("You do not have permission to view this assessment");
+            }
+        } else if (currentUser.getRole().equals(UserRole.TEACHER.getValue()) && !assessment.getUserId().equals(currentUser.getUserId())) {
+            throw new ForbiddenAccessException("You do not have permission to view this assessment");
         }
 
         AssessmentResponse response = assessmentMapper.toResponse(assessment);
@@ -177,13 +186,13 @@ public class AssessmentServiceImpl implements AssessmentService {
         long totalMinutes = 0;
         long todayMinutes = 0;
         LocalDate today = LocalDate.now();
+        Instant now = Instant.now();
 
         for (WorkSession session : sessions) {
-            long duration = Duration.between(session.getStartedAt(), session.getEndedAt()).toMinutes();
+            long duration = sessionDurationMinutes(session, now);
             totalMinutes += duration;
-            
-            LocalDate sessionDate = session.getStartedAt().atZone(ZoneId.systemDefault()).toLocalDate();
-            if (sessionDate.equals(today)) {
+
+            if (session.getStartedAt() != null && session.getStartedAt().atZone(ZoneId.systemDefault()).toLocalDate().equals(today)) {
                 todayMinutes += duration;
             }
         }
@@ -200,8 +209,8 @@ public class AssessmentServiceImpl implements AssessmentService {
                 .endedAt(session.getEndedAt())
                 .userId(session.getUserId())
                 .assessmentId(session.getAssessmentId())
-                .durationMinutes(Duration.between(session.getStartedAt(), session.getEndedAt()).toMinutes())
-                .status("Completed")
+                .durationMinutes(sessionDurationMinutes(session, now))
+                .status(session.getEndedAt() == null ? "Active" : "Completed")
                 .build()).toList());
 
         if (currentUser.getRole().equals(UserRole.STUDENT.getValue())) {
@@ -236,7 +245,9 @@ public class AssessmentServiceImpl implements AssessmentService {
 
         if(assessment.getStatus() != AssessmentStatus.SCHEDULED){
             MeetingRoom meetingRoom = meetingRoomService.getMeetingRoomByAssessmentId(assessmentId);
-            response.setMeetingId(meetingRoom.getMeetingRoomId());
+            if (meetingRoom != null) {
+                response.setMeetingId(meetingRoom.getMeetingRoomId());
+            }
         }
 
         return response;
@@ -252,8 +263,9 @@ public class AssessmentServiceImpl implements AssessmentService {
         if (currentUser.getRole().equals(UserRole.TEACHER.getValue())) {
             assessments = assessmentRepository.findByUserId(currentUser.getUserId());
         } else {
-            if(currentUser.getClassroom().getClassroomId() != null){
-                assessments = assessmentRepository.findByClassroomId(currentUser.getClassroom().getClassroomId());
+            UUID classroomId = currentUser.getClassroom() != null ? currentUser.getClassroom().getClassroomId() : null;
+            if(classroomId != null){
+                assessments = assessmentRepository.findByClassroomId(classroomId);
             }
             
             assessments = assessments.stream().filter(assessment
@@ -284,7 +296,9 @@ public class AssessmentServiceImpl implements AssessmentService {
 
                 if(assessment.getStatus() != AssessmentStatus.SCHEDULED){
                     MeetingRoom meetingRoom = meetingRoomService.getMeetingRoomByAssessmentId(assessment.getAssessmentId());
-                    response.setMeetingId(meetingRoom.getMeetingRoomId());
+                    if (meetingRoom != null) {
+                        response.setMeetingId(meetingRoom.getMeetingRoomId());
+                    }
                 }
             }
 
@@ -511,6 +525,14 @@ public class AssessmentServiceImpl implements AssessmentService {
     public List<AssessmentAssignResponse> getAssignmentsByClassroomId(UUID classroomId) {
         List<AssessmentAssign> assignments = assessmentAssignRepository.findByClassroomId(classroomId);
         return assessmentMapper.toAssignResponseList(assignments);
+    }
+
+    private long sessionDurationMinutes(WorkSession session, Instant fallbackEnd) {
+        if (session.getStartedAt() == null) {
+            return 0;
+        }
+        Instant endedAt = session.getEndedAt() != null ? session.getEndedAt() : fallbackEnd;
+        return Math.max(0, Duration.between(session.getStartedAt(), endedAt).toMinutes());
     }
 
     @Override

@@ -281,7 +281,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public void resetPassword(ResetPasswordRequest request) {
 
-        if(!jwtHelper.validateToken(request.getToken()) && redisTemplate.hasKey(request.getToken())){
+        if(!jwtHelper.validateToken(request.getToken()) || !Boolean.TRUE.equals(redisTemplate.hasKey(request.getToken()))){
             throw new BadRequestException("Invalid token!");
         }
 
@@ -470,5 +470,4 @@ public class AuthServiceImpl implements AuthService {
         return user;
     }
 }
-
 

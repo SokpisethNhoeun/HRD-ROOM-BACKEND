@@ -1,5 +1,7 @@
 package org.hrdroom.hrdroombackend.service.impl;
 
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.exception.BadRequestException;
 import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
@@ -27,18 +29,36 @@ import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.service.MeetingRoomService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
-
+import com.fasterxml.jackson.core.JsonProcessingException;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
 public class MeetingRoomServiceImpl implements MeetingRoomService {
+    @Value("${livekit.api-key:}")
+    private String liveKitApiKey;
+
+    @Value("${livekit.api-secret:}")
+    private String liveKitApiSecret;
+
+    @Value("${livekit.token-ttl-seconds:3600}")
+    private long liveKitTokenTtlSeconds;
     private static final int MAX_PAGE_SIZE = 100;
+    private static final String LIVEKIT_JWT_ALGORITHM = "HmacSHA256";
 
     private final MeetingRoomRepository meetingRoomRepository;
     private final AssessmentRepository assessmentRepository;
@@ -46,6 +66,7 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
     private final UserAuthenticated userAuthenticated;
     private final SimpMessagingTemplate messagingTemplate;
     private final ClassroomService classroomService;
+    private final ObjectMapper objectMapper;
 
     @Override
     public MeetingRoom getMeetingRoomByAssessmentId(UUID assessmentId) {
@@ -185,7 +206,15 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
 
     @Override
     public void updateMeetingRoomByAssessmentId(UUID assessmentId, MeetingRoomStatus status) {
-        updateMeetingRoomHelper(assessmentId);
+        Assessment assessment = assessmentRepository.findById(assessmentId);
+        if (assessment == null) {
+            throw new ResourceNotFoundException("Assessment not found");
+        }
+
+        UUID currentUserId = userAuthenticated.getCurrentUser().getUserId();
+        if (!assessment.getUserId().equals(currentUserId)) {
+            throw new ForbiddenAccessException("Only the assessment owner can close this meeting room");
+        }
 
         meetingRoomRepository.updateMeetingRoomStatusByAssessmentId(assessmentId, status);
     }
@@ -424,4 +453,80 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
         return buildPeerPresence(meetingRoomId);
     }
 
+    @Override
+    public String createLiveKitToken(UUID meetingRoomId) {
+        String apiKey = liveKitApiKey == null ? "" : liveKitApiKey.trim();
+        String apiSecret = liveKitApiSecret == null ? "" : liveKitApiSecret.trim();
+        if (isBlank(apiKey) || isBlank(apiSecret)) {
+            throw new BadRequestException("LiveKit is not configured");
+        }
+
+        MeetingRoom room = meetingRoomRepository.findMeetingRoomById(meetingRoomId);
+        if (room == null) {
+            throw new ResourceNotFoundException("Meeting room not found");
+        }
+        if (room.getStatus() == MeetingRoomStatus.CLOSED) {
+            throw new BadRequestException("Meeting room is closed");
+        }
+        assertCanViewMeetingRoom(meetingRoomId);
+
+        UserResponse current = userAuthenticated.getCurrentUser();
+        long now = Instant.now().getEpochSecond();
+        long ttl = liveKitTokenTtlSeconds > 0 ? liveKitTokenTtlSeconds : 3600;
+
+        Map<String, Object> videoGrant = new LinkedHashMap<>();
+        videoGrant.put("roomJoin", true);
+        videoGrant.put("room", meetingRoomId.toString());
+        videoGrant.put("canPublish", true);
+        videoGrant.put("canSubscribe", true);
+        videoGrant.put("canPublishData", true);
+
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("iss", apiKey);
+        claims.put("sub", current.getUserId().toString());
+        claims.put("name", liveKitDisplayName(current));
+        claims.put("iat", now);
+        claims.put("nbf", now - 10);
+        claims.put("exp", now + ttl);
+        claims.put("video", videoGrant);
+
+        return signLiveKitJwt(claims, apiSecret);
+    }
+    private String signLiveKitJwt(Map<String, Object> claims, String apiSecret) {
+        try {
+            Map<String, Object> header = Map.of("alg", "HS256", "typ", "JWT");
+            String encodedHeader = base64Url(objectMapper.writeValueAsBytes(header));
+            String encodedClaims = base64Url(objectMapper.writeValueAsBytes(claims));
+            String signingInput = encodedHeader + "." + encodedClaims;
+
+            Mac mac = Mac.getInstance(LIVEKIT_JWT_ALGORITHM);
+            mac.init(new SecretKeySpec(apiSecret.getBytes(StandardCharsets.UTF_8), LIVEKIT_JWT_ALGORITHM));
+            String signature = base64Url(mac.doFinal(signingInput.getBytes(StandardCharsets.UTF_8)));
+            return signingInput + "." + signature;
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Unable to encode LiveKit token", e);
+        } catch (Exception e) {
+            throw new IllegalStateException("Unable to sign LiveKit token", e);
+        }
+    }
+
+    private String base64Url(byte[] bytes) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private String liveKitDisplayName(UserResponse user) {
+        if (!isBlank(user.getFullName())) return user.getFullName();
+        String name = String.join(" ",
+                user.getFirstName() == null ? "" : user.getFirstName(),
+                user.getLastName() == null ? "" : user.getLastName()).trim();
+        if (!name.isBlank()) return name;
+        if (!isBlank(user.getUsername())) return user.getUsername();
+        return user.getUserId().toString();
+    }
+
+
+
+    private boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
+    }
 }

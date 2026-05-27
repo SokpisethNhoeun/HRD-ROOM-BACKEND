@@ -176,4 +176,13 @@ private  final MeetingRoomService meetingRoomService;
         List<MeetingParticipantResponse> sessions = meetingRoomService.getSessionHistory(meetingRoomId, page, size);
         return ResponseEntity.ok(ApiResponse.success("session history fetched", sessions));
     }
+
+    //for mobile call
+
+    @Operation(description = "create a LiveKit access token for joining the meeting room video call")
+    @GetMapping("/{meetingRoomId}/livekit-token")
+    public ResponseEntity<ApiResponse<String>> getLiveKitToken(@PathVariable UUID meetingRoomId) {
+        String token = meetingRoomService.createLiveKitToken(meetingRoomId);
+        return ResponseEntity.ok(ApiResponse.success("livekit token generated", token));
+    }
 }

@@ -63,6 +63,11 @@ gemini:
   base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
   timeout-ms: ${GEMINI_TIMEOUT_MS:15000}
 
+livekit:
+  api-key: ${LIVEKIT_API_KEY:}
+  api-secret: ${LIVEKIT_API_SECRET:}
+  token-ttl-seconds: ${LIVEKIT_TOKEN_TTL_SECONDS:3600}
+
 #admin:
 #  username: ${ADMIN_USER}
 #  password: ${ADMIN_PASSWORD}
