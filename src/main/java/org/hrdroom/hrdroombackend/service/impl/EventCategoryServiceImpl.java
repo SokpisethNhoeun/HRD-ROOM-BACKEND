@@ -31,6 +31,7 @@ public class EventCategoryServiceImpl implements EventCategoryService {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         EventCategory category = EventCategory.builder()
                 .name(request.getName())
+                .colorCode(request.getColorCode())
                 .userId(userId)
                 .build();
         return mapToResponse(eventCategoryRepository.insert(category));
@@ -72,6 +73,7 @@ public class EventCategoryServiceImpl implements EventCategoryService {
         }
 
         category.setName(request.getName());
+        category.setColorCode(request.getColorCode());
         eventCategoryRepository.update(category);
         return mapToResponse(category);
     }
@@ -99,6 +101,7 @@ public class EventCategoryServiceImpl implements EventCategoryService {
         return EventCategoryResponse.builder()
                 .categoryId(category.getCategoryId())
                 .name(category.getName())
+                .colorCode(category.getColorCode())
                 .userId(category.getUserId())
                 .createdAt(category.getCreatedAt())
                 .updatedAt(category.getUpdatedAt())

@@ -38,17 +38,6 @@ public interface UserRepository {
     """)
     List<User> findStudentsByClassroomId(UUID classroomId);
 
-    @Results({
-            @Result(property = "userId", column = "user_id"),
-            @Result(property = "birthdate", column = "dob"),
-            @Result(property = "academicYearId", column = "academic_year_id")
-    })
-    @Select("""
-    SELECT * FROM users u JOIN roles r ON u.role_id = r.role_id
-    WHERE u.user_id = #{userId}
-    """)
-    User findUserByInternalId(UUID userId);
-
     @Update("""
     UPDATE users SET
            first_name = #{req.firstName},

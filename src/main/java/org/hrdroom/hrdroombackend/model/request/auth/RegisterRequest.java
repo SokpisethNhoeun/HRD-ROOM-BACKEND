@@ -30,7 +30,7 @@ public class RegisterRequest {
     @Schema(example = "string")
     @Pattern(
             regexp = ValidationUtils.Regex.STRING_14_CHARS,
-            message = "lastName"
+            message = "lastName" + ValidationUtils.Messages.STRING_14_CHARS
     )
     private String lastName;
 
@@ -42,15 +42,16 @@ public class RegisterRequest {
 
     @NotNull(message = "birthdate" + ValidationUtils.Messages.IS_REQUIRED)
     @Schema(example = "2000-01-31")
-    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-    private LocalDate birthdate;
+    @Pattern(regexp = ValidationUtils.Regex.BIRTHDATE, message = "birthdate" + ValidationUtils.Messages.FORMAT_IS_INVALID)
+    private String birthdate;
 
     @NotBlank(message = "email" + ValidationUtils.Messages.IS_REQUIRED)
     @Email(message = "email" + ValidationUtils.Messages.FORMAT_IS_INVALID)
     private String email;
 
     @NotNull(message = "gender" + ValidationUtils.Messages.IS_REQUIRED)
-    @Pattern(regexp = ValidationUtils.Regex.GENDER, message = "gender" + ValidationUtils.Messages.FORMAT_IS_INVALID)
+    @Pattern(regexp = ValidationUtils.Regex.GENDER,
+            message = "gender" + ValidationUtils.Messages.FORMAT_IS_INVALID)
     private String gender;
 
     @Size(max = 500)

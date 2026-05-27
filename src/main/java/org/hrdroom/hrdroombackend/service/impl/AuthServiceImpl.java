@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.hrdroom.hrdroombackend.mapper.ClassroomMapper;
 import org.hrdroom.hrdroombackend.model.entity.Classroom;
 import org.hrdroom.hrdroombackend.model.entity.User;
+import org.hrdroom.hrdroombackend.model.request.ValidationCurrentPasswordRequest;
 import org.hrdroom.hrdroombackend.repository.RoleRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.AcademicYearService;
@@ -169,7 +170,7 @@ public class AuthServiceImpl implements AuthService {
                     .lastName(newUser.getLastName())
                     .email(newUser.getEmail())
                     .gender(newUser.getAttributes().get("gender") != null ? newUser.getAttributes().get("gender").getFirst() : request.getGender().toLowerCase())
-                    .birthdate(request.getBirthdate())
+                    .birthdate(LocalDate.parse(request.getBirthdate()))
                     .address(newUser.getAttributes().get("userAddress") != null ? newUser.getAttributes().get("userAddress").getFirst() : "")
                     .profileImage(newUser.getAttributes().get("profileImageUrl") != null ? newUser.getAttributes().get("profileImageUrl").getFirst() : "")
                     .isVerified(newUser.isEmailVerified())
@@ -188,7 +189,7 @@ public class AuthServiceImpl implements AuthService {
                     .firstName(newUser.getFirstName())
                     .lastName(newUser.getLastName())
                     .username(newUser.getUsername())
-                    .birthdate(newUser.getAttributes().get("birthdate") != null ? LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()) : request.getBirthdate())
+                    .birthdate(newUser.getAttributes().get("birthdate") != null ? LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()) : LocalDate.parse(request.getBirthdate()))
                     .gender(newUser.getAttributes().get("gender") != null ? newUser.getAttributes().get("gender").getFirst() : request.getGender().toLowerCase())
                     .email(newUser.getEmail())
                     .isVerified(newUser.isEmailVerified())
@@ -285,10 +286,6 @@ public class AuthServiceImpl implements AuthService {
             throw new BadRequestException("Invalid token!");
         }
 
-        if (!request.getNewPassword().equals(request.getConfirmNewPassword())) {
-            throw new BadRequestException("The password and confirm new password do not match.");
-        }
-
         CredentialRepresentation newCredential = new CredentialRepresentation();
         newCredential.setType(OAuth2Constants.PASSWORD);
         newCredential.setValue(request.getNewPassword());
@@ -307,33 +304,6 @@ public class AuthServiceImpl implements AuthService {
                 .resetPassword(newCredential);
 
         redisTemplate.delete(request.getToken());
-    }
-
-    @Override
-    public void changePassword(ChangePasswordRequest request) {
-        UserResponse currentUser = authenticatedUser.getCurrentUser();
-
-        if (!request.getNewPassword().equals(request.getConfirmNewPassword())) {
-            throw new BadRequestException("The password and confirm new password do not match.");
-        }
-
-        // Validate old password
-        validateCurrentPassword(currentUser.getEmail(), request.getOldPassword());
-
-        UserRepresentation user = adminClient.realm(keycloak.getRealm())
-                .users()
-                .get(currentUser.getUserId().toString())
-                .toRepresentation();
-
-        CredentialRepresentation newCredential = new CredentialRepresentation();
-        newCredential.setType(OAuth2Constants.PASSWORD);
-        newCredential.setValue(request.getNewPassword());
-        newCredential.setTemporary(false);
-
-        adminClient.realm(keycloak.getRealm())
-                .users()
-                .get(user.getId())
-                .resetPassword(newCredential);
     }
 
     @Override
@@ -384,6 +354,25 @@ public class AuthServiceImpl implements AuthService {
         }
 
         return loginResponseMapper.toLoginResponse(responseEntity.getBody());
+    }
+
+    @Override
+    public Map<String, String> ValidCurrentPassword(ValidationCurrentPasswordRequest request) {
+
+        try{
+            validateCurrentPassword(authenticatedUser.getCurrentUser().getEmail(), request.getCurrentPassword());
+        }catch (Exception e){
+            throw new  BadRequestException("Invalid current password");
+        }
+
+        String token = jwtHelper.generateToken(authenticatedUser.getCurrentUser().getEmail());
+        redisTemplate.opsForValue().set(token, token, Duration.ofSeconds(150));
+
+        Map<String, String> payload = new HashMap<>();
+        payload.put("token", token);
+
+        return payload;
+
     }
 
     private void validateCurrentPassword(String username, String currentPassword) {
@@ -439,7 +428,7 @@ public class AuthServiceImpl implements AuthService {
 
         user.setCredentials(List.of(userPassword));
 
-        LocalDate birthDate = request.getBirthdate();
+        LocalDate birthDate = LocalDate.parse(request.getBirthdate());
 
         BirthdateValidator.validate(birthDate, 18, 65);
 

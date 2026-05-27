@@ -6,7 +6,6 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.hrdroom.hrdroombackend.model.enumeration.AssessmentType;
 import org.hrdroom.hrdroombackend.utils.ValidationUtils;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -62,4 +61,6 @@ public class AssessmentRequest {
     private UUID subjectId;
 
     private List<String> resourceLink;
+
+    private List<UUID> classroomIds;
 }

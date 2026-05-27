@@ -10,6 +10,7 @@ public interface ValidationUtils {
         String GRADING_RUBRIC = "^([^:]+:\\d+;)+$";
         String OTP_ACTION = "^(REGISTRATION|FORGOT_PASSWORD)+$";
         String URL = "^https?:\\/\\/(?:www\\.)?[-a-zA-Z0-9@:%._+~#=]{1,256}\\.[a-zA-Z0-9()]{1,6}\\b(?:[-a-zA-Z0-9()@:%_+.~#?&/=]*)$";
+        String BIRTHDATE = "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$";
     }
 
     interface Messages {

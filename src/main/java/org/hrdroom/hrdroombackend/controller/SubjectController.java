@@ -50,7 +50,7 @@ public class SubjectController {
         return ResponseEntity.ok(response);
     }
 
-
+    @PreAuthorize("hasAuthority('admin')")
     @Operation(summary = "Create a new subject")
     @PostMapping
     public ResponseEntity<ApiResponse<SubjectResponse>> createSubject(@Valid @RequestBody SubjectRequest subjectRequest) {
