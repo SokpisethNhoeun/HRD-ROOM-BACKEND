@@ -22,7 +22,7 @@ public interface DashboardRepository {
      *   expected_count      - Σ students-per-assigned-classroom over those assessments
      *   submitted_count     - submissions made against those assessments
      *   late_count          - submissions where submitted_at > due_at OR status = LATE
-     *   at_risk_count       - students whose AVG(grades.score) on those assessments < 70
+     *   at_risk_count       - students whose AVG(grades.score) on those assessments < 60
      */
     @Select("""
         WITH ay_assessments AS (
@@ -58,7 +58,7 @@ public interface DashboardRepository {
                 JOIN grades g ON g.submission_id = s.submission_id
                 WHERE s.is_deleted = false
                 GROUP BY s.user_id
-                HAVING AVG(g.score) < 70
+                HAVING AVG(g.score) < 60
             ) ar
         )
         SELECT
@@ -200,7 +200,7 @@ public interface DashboardRepository {
                                                              @Param("limit") int limit);
 
     /**
-     * Top N at-risk students in the academic year (avg score on AY assessments < 70).
+     * Top N at-risk students in the academic year (avg score on AY assessments < 60).
      * Pool: students enrolled in a classroom that received at least one AY assessment.
      * Keys per row:
      *   student_id, student_name, email, profile_image, classroom_id,
@@ -255,7 +255,7 @@ public interface DashboardRepository {
                   WHERE aa.classroom_id = u.classroom_id
               )
             GROUP BY u.user_id, u.first_name, u.last_name, u.email, u.profile_image, u.classroom_id
-            HAVING AVG(g.score) < 70
+            HAVING AVG(g.score) < 60
         )
         SELECT
             ss.student_id,
@@ -462,4 +462,220 @@ public interface DashboardRepository {
                                                                 @Param("academicYearId") UUID academicYearId,
                                                                 @Param("weekStart") Instant weekStart,
                                                                 @Param("weekEnd") Instant weekEnd);
+
+    /**
+     * Full student dashboard summary. Scores are normalized against assessment.max_score.
+     * Keys:
+     *   total_tasks, active_now, submitted_count, on_time_count, late_count, missed_count,
+     *   avg_score_percentage, total_hours_logged, this_month_hours
+     */
+    @Select("""
+        WITH student_classroom AS (
+            SELECT classroom_id
+            FROM users
+            WHERE user_id = #{userId}
+        ),
+        assigned AS (
+            SELECT a.assessment_id, a.start_at, a.due_at, a.status, a.max_score
+            FROM assessment_assigns aa
+            JOIN assessments a ON a.assessment_id = aa.assessment_id AND a.is_deleted = false
+            JOIN users creator ON creator.user_id = a.user_id
+            WHERE creator.academic_year_id = #{academicYearId}
+              AND aa.classroom_id = (SELECT classroom_id FROM student_classroom)
+        ),
+        my_latest_subs AS (
+            SELECT DISTINCT ON (s.assessment_id)
+                   s.assessment_id, s.submission_id, s.status, s.submitted_at,
+                   a.due_at, a.max_score
+            FROM submissions s
+            JOIN assigned a ON a.assessment_id = s.assessment_id
+            WHERE s.user_id = #{userId}
+              AND s.is_deleted = false
+            ORDER BY s.assessment_id, s.submitted_at DESC, s.submission_id DESC
+        ),
+        my_scores AS (
+            SELECT ms.assessment_id, g.score, ms.max_score
+            FROM my_latest_subs ms
+            JOIN grades g ON g.submission_id = ms.submission_id
+        ),
+        my_work_sessions AS (
+            SELECT ws.started_at, ws.ended_at
+            FROM work_sessions ws
+            JOIN assigned a ON a.assessment_id = ws.assessment_id
+            WHERE ws.user_id = #{userId}
+        )
+        SELECT
+            (SELECT COUNT(*) FROM assigned)::int AS total_tasks,
+            (SELECT COUNT(*) FROM assigned
+              WHERE status = 'IN_PROGRESS'::assessment_status_enum
+                 OR (start_at <= now() AND due_at >= now()))::int AS active_now,
+            (SELECT COUNT(*) FROM my_latest_subs)::int AS submitted_count,
+            (SELECT COUNT(*) FROM my_latest_subs
+              WHERE submitted_at <= due_at
+                AND status != 'LATE'::submission_status_enum)::int AS on_time_count,
+            (SELECT COUNT(*) FROM my_latest_subs
+              WHERE submitted_at > due_at
+                 OR status = 'LATE'::submission_status_enum)::int AS late_count,
+            (SELECT COUNT(*) FROM assigned a
+              WHERE a.due_at < now()
+                AND NOT EXISTS (
+                    SELECT 1 FROM my_latest_subs ms WHERE ms.assessment_id = a.assessment_id
+                ))::int AS missed_count,
+            (SELECT ROUND(AVG(score * 100.0 / NULLIF(max_score, 0)), 2)
+             FROM my_scores
+             WHERE max_score IS NOT NULL AND max_score > 0) AS avg_score_percentage,
+            COALESCE((
+                SELECT ROUND(SUM(GREATEST(EXTRACT(EPOCH FROM (COALESCE(ended_at, now()) - started_at)), 0)) / 3600.0, 2)
+                FROM my_work_sessions
+            ), 0) AS total_hours_logged,
+            COALESCE((
+                SELECT ROUND(SUM(GREATEST(EXTRACT(EPOCH FROM (COALESCE(ended_at, now()) - started_at)), 0)) / 3600.0, 2)
+                FROM my_work_sessions
+                WHERE started_at >= #{monthStart}
+                  AND started_at <  #{monthEnd}
+            ), 0) AS this_month_hours
+    """)
+    Map<String, Object> findStudentDashboardSummary(@Param("userId") UUID userId,
+                                                    @Param("academicYearId") UUID academicYearId,
+                                                    @Param("monthStart") Instant monthStart,
+                                                    @Param("monthEnd") Instant monthEnd);
+
+    /**
+     * Score trend over assigned tasks. your_score and class_average_score are percentages.
+     */
+    @Select("""
+        WITH student_classroom AS (
+            SELECT classroom_id
+            FROM users
+            WHERE user_id = #{userId}
+        ),
+        assigned AS (
+            SELECT a.assessment_id, a.title, a.max_score, a.start_at, a.created_at
+            FROM assessment_assigns aa
+            JOIN assessments a ON a.assessment_id = aa.assessment_id AND a.is_deleted = false
+            JOIN users creator ON creator.user_id = a.user_id
+            WHERE creator.academic_year_id = #{academicYearId}
+              AND aa.classroom_id = (SELECT classroom_id FROM student_classroom)
+        ),
+        my_latest_subs AS (
+            SELECT DISTINCT ON (s.assessment_id)
+                   s.assessment_id, s.submission_id
+            FROM submissions s
+            JOIN assigned a ON a.assessment_id = s.assessment_id
+            WHERE s.user_id = #{userId}
+              AND s.is_deleted = false
+            ORDER BY s.assessment_id, s.submitted_at DESC, s.submission_id DESC
+        ),
+        my_scores AS (
+            SELECT ms.assessment_id, g.score
+            FROM my_latest_subs ms
+            LEFT JOIN grades g ON g.submission_id = ms.submission_id
+        ),
+        class_latest_subs AS (
+            SELECT DISTINCT ON (s.user_id, s.assessment_id)
+                   s.user_id, s.assessment_id, s.submission_id
+            FROM submissions s
+            JOIN assigned a ON a.assessment_id = s.assessment_id
+            JOIN users u ON u.user_id = s.user_id
+                        AND u.classroom_id = (SELECT classroom_id FROM student_classroom)
+                        AND u.is_deleted = false
+            JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
+            WHERE s.is_deleted = false
+            ORDER BY s.user_id, s.assessment_id, s.submitted_at DESC, s.submission_id DESC
+        ),
+        class_scores AS (
+            SELECT cls.assessment_id,
+                   AVG(g.score * 100.0 / NULLIF(a.max_score, 0)) AS class_average_score
+            FROM class_latest_subs cls
+            JOIN assigned a ON a.assessment_id = cls.assessment_id
+            JOIN grades g ON g.submission_id = cls.submission_id
+            WHERE a.max_score IS NOT NULL AND a.max_score > 0
+            GROUP BY cls.assessment_id
+        )
+        SELECT
+            a.assessment_id AS task_id,
+            a.title AS task_label,
+            CASE WHEN ms.score IS NULL OR a.max_score IS NULL OR a.max_score = 0 THEN NULL
+                 ELSE ROUND(ms.score * 100.0 / a.max_score)::int
+            END AS your_score,
+            CASE WHEN cs.class_average_score IS NULL THEN NULL
+                 ELSE ROUND(cs.class_average_score)::int
+            END AS class_average_score
+        FROM assigned a
+        LEFT JOIN my_scores ms ON ms.assessment_id = a.assessment_id
+        LEFT JOIN class_scores cs ON cs.assessment_id = a.assessment_id
+        ORDER BY a.start_at ASC, a.created_at ASC, a.title ASC
+    """)
+    List<Map<String, Object>> findStudentScoreTrendOverTasks(@Param("userId") UUID userId,
+                                                             @Param("academicYearId") UUID academicYearId);
+
+    /**
+     * Weekly logged hours vs required hours. Required hours use all calendar days
+     * in each task/week overlap because no working-day schedule is stored.
+     */
+    @Select("""
+        WITH student_classroom AS (
+            SELECT classroom_id
+            FROM users
+            WHERE user_id = #{userId}
+        ),
+        assigned AS (
+            SELECT a.assessment_id, a.start_at, a.due_at, COALESCE(a.required_daily_minutes, 0) AS required_daily_minutes
+            FROM assessment_assigns aa
+            JOIN assessments a ON a.assessment_id = aa.assessment_id AND a.is_deleted = false
+            JOIN users creator ON creator.user_id = a.user_id
+            WHERE creator.academic_year_id = #{academicYearId}
+              AND aa.classroom_id = (SELECT classroom_id FROM student_classroom)
+        ),
+        bounds AS (
+            SELECT date_trunc('week', MIN(start_at)) AS start_week,
+                   date_trunc('week', MAX(due_at)) AS end_week
+            FROM assigned
+        ),
+        weeks AS (
+            SELECT gs.week_start
+            FROM bounds b
+            CROSS JOIN LATERAL generate_series(b.start_week, b.end_week, interval '1 week') AS gs(week_start)
+            WHERE b.start_week IS NOT NULL
+              AND b.end_week IS NOT NULL
+        ),
+        required_by_week AS (
+            SELECT
+                w.week_start,
+                ROUND(
+                    COALESCE(SUM(
+                        GREATEST(
+                            0,
+                            LEAST(a.due_at::date, (w.week_start + interval '6 days')::date)
+                            - GREATEST(a.start_at::date, w.week_start::date)
+                            + 1
+                        ) * a.required_daily_minutes
+                    ), 0) / 60.0,
+                    2
+                ) AS required_hours
+            FROM weeks w
+            JOIN assigned a ON a.start_at::date <= (w.week_start + interval '6 days')::date
+                           AND a.due_at::date >= w.week_start::date
+            GROUP BY w.week_start
+        ),
+        logged_by_week AS (
+            SELECT
+                date_trunc('week', ws.started_at) AS week_start,
+                ROUND(SUM(GREATEST(EXTRACT(EPOCH FROM (COALESCE(ws.ended_at, now()) - ws.started_at)), 0)) / 3600.0, 2) AS logged_hours
+            FROM work_sessions ws
+            JOIN assigned a ON a.assessment_id = ws.assessment_id
+            WHERE ws.user_id = #{userId}
+            GROUP BY date_trunc('week', ws.started_at)
+        )
+        SELECT
+            ROW_NUMBER() OVER (ORDER BY w.week_start)::int AS week_number,
+            COALESCE(l.logged_hours, 0) AS logged_hours,
+            COALESCE(r.required_hours, 0) AS required_hours
+        FROM weeks w
+        LEFT JOIN logged_by_week l ON l.week_start = w.week_start
+        LEFT JOIN required_by_week r ON r.week_start = w.week_start
+        ORDER BY w.week_start ASC
+    """)
+    List<Map<String, Object>> findStudentWeeklyLoggedVsRequiredHours(@Param("userId") UUID userId,
+                                                                     @Param("academicYearId") UUID academicYearId);
 }

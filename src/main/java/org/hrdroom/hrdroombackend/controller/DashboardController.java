@@ -9,6 +9,7 @@ import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.CurrentTaskResponse;
 import org.hrdroom.hrdroombackend.model.response.RecentTaskResponse;
 import org.hrdroom.hrdroombackend.model.response.ReminderResponse;
+import org.hrdroom.hrdroombackend.model.response.StudentDashboardResponse;
 import org.hrdroom.hrdroombackend.model.response.StudentInfoResponse;
 import org.hrdroom.hrdroombackend.model.response.StudentProgressResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionDonutResponse;
@@ -105,6 +106,16 @@ public class DashboardController {
     // ============================================================
     // Student-specific panels (Now under root /dashboard)
     // ============================================================
+
+    @GetMapping("/student")
+    @PreAuthorize("hasAuthority('student')")
+    @Operation(summary = "Get the student dashboard")
+    public ApiResponse<StudentDashboardResponse> getStudentDashboard() {
+        return ApiResponse.success(
+                "Student dashboard retrieved successfully",
+                dashboardService.getStudentDashboard()
+        );
+    }
 
     @GetMapping("/info")
     @PreAuthorize("hasAuthority('student')")
