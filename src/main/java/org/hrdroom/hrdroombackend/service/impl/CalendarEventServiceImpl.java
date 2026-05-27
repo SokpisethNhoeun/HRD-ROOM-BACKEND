@@ -59,7 +59,7 @@ public class CalendarEventServiceImpl implements CalendarEventService {
     }
 
     @Override
-    @Cacheable(value = "calendarEvent", key = "#eventId")
+    @Cacheable(value = "calendarEvent", key = "#eventId", unless = "#result == null")
     public CalendarEventResponse getEventById(UUID eventId) {
         CalendarEvent event = calendarEventRepository.findById(eventId);
         if (event == null) {
@@ -75,7 +75,7 @@ public class CalendarEventServiceImpl implements CalendarEventService {
     }
 
     @Override
-    @Cacheable(value = "calendarEvents", key = "@userAuthenticated.currentUser.userId")
+    @Cacheable(value = "calendarEvents", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public List<CalendarEventResponse> getMyEvents() {
         UserResponse currentUser = userAuthenticated.getCurrentUser();
         List<CalendarEvent> events = calendarEventRepository.findByUserId(currentUser.getUserId());
@@ -86,7 +86,7 @@ public class CalendarEventServiceImpl implements CalendarEventService {
     }
 
     @Override
-    @Cacheable(value = "calendarEvents", key = "@userAuthenticated.currentUser.userId + '-' + #className + '-' + #timelines")
+    @Cacheable(value = "calendarEvents", key = "@userAuthenticated.currentUser.userId + '-' + #className + '-' + #timelines", unless = "#result == null")
     public List<CalendarEventResponse> getMyEvents(String className, CalendarEventTimelines timelines) {
         UserResponse currentUser = userAuthenticated.getCurrentUser();
         List<CalendarEvent> events = calendarEventRepository.findByUserId(currentUser.getUserId());

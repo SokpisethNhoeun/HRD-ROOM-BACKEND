@@ -138,7 +138,7 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Cacheable(value = "reports", key = "#type + '-' + #page + '-' + #size")
+    @Cacheable(value = "reports", key = "#type + '-' + #page + '-' + #size", unless = "#result == null")
     public ReportListResponse getReports(ReportType type, int page, int size) {
         int safeSize = size <= 0 ? 10 : size;
         int safePage = Math.max(page - 1, 0);
@@ -171,7 +171,7 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Cacheable(value = "report", key = "#reportId")
+    @Cacheable(value = "report", key = "#reportId", unless = "#result == null")
     public ReportDetailResponse getReportById(UUID reportId) {
         Report report = reportRepository.findById(reportId);
         if (report == null) {
@@ -258,7 +258,7 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Cacheable(value = "myReports", key = "@userAuthenticated.currentUser.userId + '-' + #type + '-' + #page + '-' + #size")
+    @Cacheable(value = "myReports", key = "@userAuthenticated.currentUser.userId + '-' + #type + '-' + #page + '-' + #size", unless = "#result == null")
     public ReportListResponse getMyReportsList(ReportType type, int page, int size) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         int safeSize = size <= 0 ? 10 : size;

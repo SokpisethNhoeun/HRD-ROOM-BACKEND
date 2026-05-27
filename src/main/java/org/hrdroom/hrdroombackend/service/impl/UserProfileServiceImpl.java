@@ -3,6 +3,7 @@ package org.hrdroom.hrdroombackend.service.impl;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.mapper.ClassroomMapper;
 import org.hrdroom.hrdroombackend.model.entity.Classroom;
+import org.hrdroom.hrdroombackend.model.response.SubjectResponse;
 import org.hrdroom.hrdroombackend.service.AcademicYearService;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
 import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
@@ -18,6 +19,7 @@ import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.repository.RoleRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.ClassroomService;
+import org.hrdroom.hrdroombackend.service.SubjectService;
 import org.hrdroom.hrdroombackend.service.UserProfileService;
 import org.hrdroom.hrdroombackend.utils.S3Utils;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
@@ -47,6 +49,7 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final AcademicYearMapper academicYearMapper;
     private final ClassroomService classroomService;
     private final ClassroomMapper classroomMapper;
+    private final SubjectService subjectService;
 
     @Override
     public UserResponse getCurrentUserProfile() {
@@ -54,7 +57,7 @@ public class UserProfileServiceImpl implements UserProfileService {
     }
 
     @Override
-    @Cacheable(value = "userProfile", key = "#userId", condition = "#userId != null")
+    @Cacheable(value = "userProfile", key = "#userId", condition = "#userId != null", unless = "#result == null")
     public UserResponse getUserById(UUID userId) {
 
         UserResponse currentUser = userAuthenticated.getCurrentUser();
@@ -105,6 +108,14 @@ public class UserProfileServiceImpl implements UserProfileService {
 
         if(userResponse.getProfileImageUrl()  == null){
             userResponse.setProfileImageUrl("");
+        }
+
+        if("teacher".equalsIgnoreCase(userResponse.getRole())) {
+            List<String> subjects = subjectService.getSubjectsByTeacherId(userId)
+                    .stream()
+                    .map(SubjectResponse::getSubjectName)
+                    .toList();
+            userResponse.setTaughtSubjects(subjects);
         }
 
         return userResponse;

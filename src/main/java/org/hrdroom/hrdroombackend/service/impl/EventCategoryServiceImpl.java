@@ -37,7 +37,7 @@ public class EventCategoryServiceImpl implements EventCategoryService {
     }
 
     @Override
-    @Cacheable(value = "eventCategory", key = "#categoryId")
+    @Cacheable(value = "eventCategory", key = "#categoryId", unless = "#result == null")
     public EventCategoryResponse getCategoryById(UUID categoryId) {
         EventCategory category = eventCategoryRepository.findById(categoryId);
         if (category == null) {
@@ -47,7 +47,7 @@ public class EventCategoryServiceImpl implements EventCategoryService {
     }
 
     @Override
-    @Cacheable(value = "eventCategories", key = "@userAuthenticated.currentUser.userId")
+    @Cacheable(value = "eventCategories", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public List<EventCategoryResponse> getMyCategories() {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         return eventCategoryRepository.findByUserId(userId).stream()
