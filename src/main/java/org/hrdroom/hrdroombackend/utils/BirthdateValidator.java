@@ -19,7 +19,7 @@ public class BirthdateValidator {
 
         if (age < atLeast || age >= atMost) {
             fieldErrors.add(ErrorDetails.builder()
-                    .field("birthDate")
+                    .field("birthdate")
                     .reason("INVALID_AGE")
                     .message("User age must be at least %s and less than %s years old".formatted(atLeast, atMost))
                     .allowedValues(null)

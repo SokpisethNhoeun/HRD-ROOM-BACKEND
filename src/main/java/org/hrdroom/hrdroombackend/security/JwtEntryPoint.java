@@ -47,15 +47,7 @@ public class JwtEntryPoint implements AuthenticationEntryPoint {
             code = AuthErrorCode.AUTH_SERVICE_TIMEOUT;
         }
 
-        ApiResponse<Void> apiResponse = ApiResponse.<Void>builder()
-                .message(message)
-                .payload(null)
-                .status(HttpStatus.UNAUTHORIZED.value())
-                .code(code.name())
-                .isSuccess(false)
-                .timestamp(Instant.now())
-                .path(request.getRequestURI())
-                .build();
+        ApiResponse<Void> apiResponse = ApiResponse.error(message, HttpStatus.UNAUTHORIZED, request);
 
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);;
         response.setContentType("application/json");

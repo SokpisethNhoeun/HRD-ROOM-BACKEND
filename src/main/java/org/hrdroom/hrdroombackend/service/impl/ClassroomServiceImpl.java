@@ -2,9 +2,12 @@ package org.hrdroom.hrdroombackend.service.impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hrdroom.hrdroombackend.client.ClassroomClient;
+import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
+import org.hrdroom.hrdroombackend.exception.UnAuthorizedAccessException;
 import org.hrdroom.hrdroombackend.mapper.ClassroomMapper;
 import org.hrdroom.hrdroombackend.model.entity.Classroom;
 import org.hrdroom.hrdroombackend.model.response.ClassroomProfileResponse;
@@ -72,7 +75,14 @@ public class ClassroomServiceImpl implements ClassroomService {
             if (response != null && response.getSuccess() && response.getData() != null) {
                 return response.getData();
             }
-        } catch (Exception e) {
+        }
+        catch (FeignException.Unauthorized unauthorized) {
+            throw new UnAuthorizedAccessException(unauthorized.getMessage());
+        }
+        catch (FeignException.NotFound notFound) {
+            throw new ResourceNotFoundException("Classroom not found with id: " + id);
+        }
+        catch (Exception e) {
             log.error("Error fetching classroom by id {} from external API: {}", id, e.getMessage());
         }
         return null;

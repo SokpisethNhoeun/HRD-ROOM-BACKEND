@@ -386,6 +386,7 @@ CREATE TABLE user_notifications (
 CREATE TABLE event_categories (
                                   category_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                                   name VARCHAR(100) NOT NULL,
+                                  color_code VARCHAR(7),
                                   user_id UUID NOT NULL,
                                   created_at TIMESTAMPTZ NOT NULL DEFAULT current_timestamp,
                                   updated_at TIMESTAMPTZ NOT NULL DEFAULT current_timestamp,
