@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.hrdroom.hrdroombackend.mapper.ClassroomMapper;
 import org.hrdroom.hrdroombackend.model.entity.Classroom;
 import org.hrdroom.hrdroombackend.model.entity.User;
+import org.hrdroom.hrdroombackend.model.enumeration.UserGender;
 import org.hrdroom.hrdroombackend.model.request.ValidationCurrentPasswordRequest;
 import org.hrdroom.hrdroombackend.repository.RoleRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
@@ -169,7 +170,7 @@ public class AuthServiceImpl implements AuthService {
                     .firstName(newUser.getFirstName())
                     .lastName(newUser.getLastName())
                     .email(newUser.getEmail())
-                    .gender(newUser.getAttributes().get("gender") != null ? newUser.getAttributes().get("gender").getFirst() : request.getGender().toLowerCase())
+                    .gender(newUser.getAttributes().get("gender") != null ? UserGender.valueOf(newUser.getAttributes().get("gender").getFirst().toUpperCase()) : request.getGender())
                     .birthdate(LocalDate.parse(request.getBirthdate()))
                     .address(newUser.getAttributes().get("userAddress") != null ? newUser.getAttributes().get("userAddress").getFirst() : "")
                     .profileImage(newUser.getAttributes().get("profileImageUrl") != null ? newUser.getAttributes().get("profileImageUrl").getFirst() : "")
@@ -190,7 +191,7 @@ public class AuthServiceImpl implements AuthService {
                     .lastName(newUser.getLastName())
                     .username(newUser.getUsername())
                     .birthdate(newUser.getAttributes().get("birthdate") != null ? LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()) : LocalDate.parse(request.getBirthdate()))
-                    .gender(newUser.getAttributes().get("gender") != null ? newUser.getAttributes().get("gender").getFirst() : request.getGender().toLowerCase())
+                    .gender(newUser.getAttributes().get("gender") != null ? newUser.getAttributes().get("gender").getFirst().toLowerCase() : request.getGender().name().toLowerCase())
                     .email(newUser.getEmail())
                     .isVerified(newUser.isEmailVerified())
                     .address(newUser.getAttributes().get("userAddress") != null ? newUser.getAttributes().get("userAddress").getFirst() : "")
@@ -450,7 +451,7 @@ public class AuthServiceImpl implements AuthService {
         attributes.put("activeAcademicYearId", List.of(genUUID.toString()));
         attributes.put("academicYearName", List.of(genName));
         attributes.put("birthdate", List.of(request.getBirthdate().toString()));
-        attributes.put("gender", List.of(request.getGender().toLowerCase()));
+        attributes.put("gender", List.of(request.getGender().name().toLowerCase()));
         attributes.put("classroomId", List.of(request.getClassroomId().toString()));
         attributes.put("userAddress", List.of(request.getAddress()));
 

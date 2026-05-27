@@ -59,7 +59,7 @@ public class NotificationServiceImpl implements NotificationService {
                 data.put("sender_name", JsonValue.from(request.getSenderName()));
             }
 
-            knockAppService.triggerWorkflow(request.getType(), null, recipients, data);
+            knockAppService.triggerWorkflow(request.getType().name(), null, recipients, data);
 
         }
     }

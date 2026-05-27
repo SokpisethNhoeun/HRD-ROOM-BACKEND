@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hrdroom.hrdroombackend.model.enumeration.AssessmentType;
 import org.hrdroom.hrdroombackend.utils.ValidationUtils;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -39,12 +40,14 @@ public class AssessmentRequest {
     @Max(100)
     private Integer maxScore;
 
-    @Pattern(regexp = ValidationUtils.Regex.ASSESSMENT_TYPE, message = "assessment type is invalid")
-    private String assessmentType;
+    @NotNull(message = "assessmentType" +  ValidationUtils.Messages.IS_REQUIRED)
+    private AssessmentType assessmentType;
 
+    @NotNull(message = "startAt" + ValidationUtils.Messages.IS_REQUIRED)
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
     private Instant startAt;
 
+    @NotNull(message = "dueAt" + ValidationUtils.Messages.IS_REQUIRED)
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
     private Instant dueAt;
 

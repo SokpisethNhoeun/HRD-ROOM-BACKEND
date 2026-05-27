@@ -72,21 +72,17 @@ public class AssessmentServiceImpl implements AssessmentService {
         Assessment assessment = assessmentMapper.toEntity(request);
         assessment.setUserId(currentUser.getUserId());
 
-        if(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
-                .isBefore(LocalDateTime.now())) {
+        if (request.getDueAt() == null || request.getDueAt().isBefore(Instant.now())) {
             throw new BadRequestException("Due date must be after current date");
         }
 
-        if(LocalDateTime.ofInstant(request.getStartAt(), ZoneId.systemDefault())
-                .isAfter(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
-        )){
+        if (request.getStartAt() == null || request.getStartAt().isAfter(request.getDueAt())) {
             throw new BadRequestException("Due date must be after start date");
         }
 
-        if(LocalDateTime.ofInstant(request.getStartAt(), ZoneId.systemDefault())
-                .isAfter(LocalDateTime.now())) {
+        if (request.getStartAt().isAfter(Instant.now())) {
             assessment.setStatus(AssessmentStatus.SCHEDULED);
-        }else{
+        } else {
             assessment.setStatus(AssessmentStatus.IN_PROGRESS);
         }
 
@@ -317,14 +313,11 @@ public class AssessmentServiceImpl implements AssessmentService {
             throw new ForbiddenAccessException("You do not have permission to update this assessment");
         }
 
-        if(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
-                .isBefore(LocalDateTime.now())) {
+        if (request.getDueAt() == null || request.getDueAt().isBefore(Instant.now())) {
             throw new BadRequestException("Due date must be after current date");
         }
 
-        if(LocalDateTime.ofInstant(request.getStartAt(), ZoneId.systemDefault())
-                .isAfter(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
-                )){
+        if (request.getStartAt() == null || request.getStartAt().isAfter(request.getDueAt())) {
             throw new BadRequestException("Due date must be after start date");
         }
 
@@ -473,7 +466,7 @@ public class AssessmentServiceImpl implements AssessmentService {
                 notificationService.createNotification(org.hrdroom.hrdroombackend.model.request.NotificationRequest.builder()
                         .title("New Assessment Assigned")
                         .content("A new assessment \"" + assessment.getTitle() + "\" has been assigned to your classroom.")
-                        .type("ASSESSMENT_ASSIGNED")
+                        .type(NotificationType.ASSESSMENT_ASSIGNED)
                         .senderId(currentUser.getUserId())
                         .senderName(currentUser.getFullName())
                         .userIds(studentIds)

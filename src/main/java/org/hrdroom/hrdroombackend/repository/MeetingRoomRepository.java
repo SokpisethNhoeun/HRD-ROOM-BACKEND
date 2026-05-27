@@ -41,12 +41,10 @@ UPDATE meeting_rooms SET status = 'CLOSED'::meeting_status_enum WHERE meeting_ro
   SELECT EXISTS (
     SELECT 1
     FROM meeting_rooms mr
-    JOIN assessment_assigns am
-  ON am.assessment_id = mr.assessment_id
-  JOIN users u
-  ON u.classroom_id = am.classroom_id
-  where  mr.meeting_room_id = #{meetingRoomId}
-      AND u.academic_year_id = #{academicYearId}
+    JOIN assessment_assigns am ON am.assessment_id = mr.assessment_id
+    JOIN users u ON u.classroom_id = am.classroom_id
+    WHERE mr.meeting_room_id = #{meetingRoomId}
+      AND (u.academic_year_id = #{academicYearId}::UUID OR #{academicYearId}::UUID IS NULL)
       AND mr.status = 'OPENED'::meeting_status_enum
       AND u.user_id = #{userId}
   )
