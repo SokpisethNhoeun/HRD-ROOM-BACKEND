@@ -290,6 +290,7 @@ CREATE TABLE meeting_participant_sessions (
                                               meeting_participant_session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                                               joined_at TIMESTAMPTZ NOT NULL,
                                               left_at TIMESTAMPTZ,
+                                              peer_id VARCHAR(255),
                                               meeting_room_id UUID NOT NULL,
                                               user_id UUID NOT NULL,
 
@@ -301,6 +302,10 @@ CREATE TABLE meeting_participant_sessions (
                                                   FOREIGN KEY (user_id)
                                                       REFERENCES users(user_id)
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_meeting_participant_sessions_active_peer
+    ON meeting_participant_sessions (meeting_room_id, peer_id)
+    WHERE left_at IS NULL AND peer_id IS NOT NULL;
 
 -- =========================
 -- chat_messages
@@ -568,3 +573,9 @@ VALUES
     ('HTML', 'Markup language for creating web page structure'),
     ('CSS', 'Stylesheet language for designing web pages'),
     ('JavaScript', 'Programming language for interactive web development');
+ALTER TABLE meeting_participant_sessions
+    ADD COLUMN IF NOT EXISTS peer_id VARCHAR(255);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_meeting_participant_sessions_active_peer
+    ON meeting_participant_sessions (meeting_room_id, peer_id)
+    WHERE left_at IS NULL AND peer_id IS NOT NULL;

@@ -6,12 +6,17 @@ import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.model.entity.Assessment;
 import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
+import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomPeerEventType;
 import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomStatus;
 import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomInviteRequest;
+import org.hrdroom.hrdroombackend.model.request.MeetingRoomPeerJoinRequest;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
 import org.hrdroom.hrdroombackend.model.response.MeetingActiveUserResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingParticipantResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomPeerEventResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomPeerPresenceResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomPeerResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingRoomPresenceResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingRoomStatsResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
@@ -100,6 +105,55 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
         messagingTemplate.convertAndSend("/topic/meeting-room/" + meetingRoomId + "/presence", payload);
     }
 
+    private MeetingRoomPeerPresenceResponse buildPeerPresence(UUID meetingRoomId) {
+        List<MeetingRoomPeerResponse> activePeers = meetingRoomRepository.findActivePeers(meetingRoomId);
+        return MeetingRoomPeerPresenceResponse.builder()
+                .activeCount(activePeers.size())
+                .peers(activePeers)
+                .build();
+    }
+
+    private void broadcastPeerEvent(UUID meetingRoomId,
+                                    MeetingRoomPeerEventType type,
+                                    MeetingRoomPeerResponse peer,
+                                    MeetingRoomPeerPresenceResponse presence) {
+        MeetingRoomPeerEventResponse payload = MeetingRoomPeerEventResponse.builder()
+                .type(type)
+                .peer(peer)
+                .activeCount(presence.getActiveCount())
+                .peers(presence.getPeers())
+                .build();
+        messagingTemplate.convertAndSend("/topic/meeting-room/" + meetingRoomId + "/peers", payload);
+    }
+
+    private MeetingRoom getJoinableMeetingRoom(UUID meetingRoomId, UserResponse current) {
+        MeetingRoom room = meetingRoomRepository.findMeetingRoomById(meetingRoomId);
+        if (room == null) {
+            throw new ResourceNotFoundException("Meeting room not found");
+        }
+        if (room.getStatus() == MeetingRoomStatus.CLOSED) {
+            throw new BadRequestException("Meeting room is closed");
+        }
+        if (!isTeacher(current)) {
+            UUID academicYearId = current.getActiveAcademicYearId().getAcademicYearId();
+            if (!meetingRoomRepository.canJoinMeetingRoom(meetingRoomId, academicYearId, current.getUserId())) {
+                throw new ForbiddenAccessException("You are not allowed to join this meeting room");
+            }
+        }
+        return room;
+    }
+
+    private String normalizePeerId(String peerId) {
+        if (peerId == null || peerId.isBlank()) {
+            throw new BadRequestException("peerId is required");
+        }
+        String normalized = peerId.trim();
+        if (normalized.length() > 255) {
+            throw new BadRequestException("peerId must not exceed 255 characters");
+        }
+        return normalized;
+    }
+
     @Override
     public List<MeetingRoom> getMyMeetingRoom(int page, int size) {
         UUID  userId = userAuthenticated.getCurrentUser().getUserId();
@@ -166,19 +220,7 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
     public void joinMeetingRoom(UUID meetingRoomId) {
         UserResponse current = userAuthenticated.getCurrentUser();
         UUID userId = current.getUserId();
-        MeetingRoom room = meetingRoomRepository.findMeetingRoomById(meetingRoomId);
-        if (room == null) {
-            throw new ResourceNotFoundException("Meeting room not found");
-        }
-        if (room.getStatus() == MeetingRoomStatus.CLOSED) {
-            throw new BadRequestException("Meeting room is closed");
-        }
-        if (!isTeacher(current)) {
-            UUID academicYearId = current.getActiveAcademicYearId().getAcademicYearId();
-            if (!meetingRoomRepository.canJoinMeetingRoom(meetingRoomId, academicYearId, userId)) {
-                throw new ForbiddenAccessException("You are not allowed to join this meeting room");
-            }
-        }
+        getJoinableMeetingRoom(meetingRoomId, current);
         if (meetingRoomRepository.countActiveParticipants(meetingRoomId, userId) > 0) {
             throw new BadRequestException("You are already in this meeting room");
         }
@@ -190,12 +232,17 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
     @Override
     public void leaveMeetingRoom(UUID meetingRoomId) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        MeetingRoomPeerResponse leavingPeer = meetingRoomRepository.findActivePeerByUser(meetingRoomId, userId);
 
         int updated = meetingRoomRepository.leaveMeetingRoom(meetingRoomId, userId);
         if (updated == 0) {
             throw new BadRequestException("You are not currently in this meeting room");
         }
         broadcastPresence(meetingRoomId);
+        if (leavingPeer != null) {
+            MeetingRoomPeerPresenceResponse presence = buildPeerPresence(meetingRoomId);
+            broadcastPeerEvent(meetingRoomId, MeetingRoomPeerEventType.LEFT, leavingPeer, presence);
+        }
     }
 
     @Override
@@ -321,6 +368,60 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
         long offsetLong = (long) (safePage - 1) * safeSize;
         int offset = offsetLong > Integer.MAX_VALUE ? 0 : (int) offsetLong;
         return meetingRoomRepository.findSessionHistory(meetingRoomId, offset, safeSize);
+    }
+
+    @Override
+    public MeetingRoomPeerPresenceResponse joinMeetingRoomPeer(UUID meetingRoomId, MeetingRoomPeerJoinRequest request) {
+        UserResponse current = userAuthenticated.getCurrentUser();
+        UUID userId = current.getUserId();
+        String peerId = normalizePeerId(request.getPeerId());
+
+        getJoinableMeetingRoom(meetingRoomId, current);
+
+        if (meetingRoomRepository.countActivePeerIdOwnedByOtherUser(meetingRoomId, peerId, userId) > 0) {
+            throw new BadRequestException("peerId is already active in this meeting room");
+        }
+
+        if (meetingRoomRepository.countActiveParticipants(meetingRoomId, userId) > 0) {
+            meetingRoomRepository.updateActivePeerId(meetingRoomId, userId, peerId);
+        } else {
+            meetingRoomRepository.joinMeetingRoomWithPeer(meetingRoomId, userId, peerId);
+        }
+
+        MeetingRoomPeerResponse joinedPeer = meetingRoomRepository.findActivePeerByUser(meetingRoomId, userId);
+        MeetingRoomPeerPresenceResponse presence = buildPeerPresence(meetingRoomId);
+        broadcastPresence(meetingRoomId);
+        broadcastPeerEvent(meetingRoomId, MeetingRoomPeerEventType.JOINED, joinedPeer, presence);
+        return presence;
+    }
+
+    @Override
+    public MeetingRoomPeerPresenceResponse leaveMeetingRoomPeer(UUID meetingRoomId) {
+        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        MeetingRoomPeerResponse leavingPeer = meetingRoomRepository.findActivePeerByUser(meetingRoomId, userId);
+
+        int updated = meetingRoomRepository.leaveMeetingRoom(meetingRoomId, userId);
+        if (updated == 0) {
+            throw new BadRequestException("You are not currently in this meeting room");
+        }
+
+        MeetingRoomPeerPresenceResponse presence = buildPeerPresence(meetingRoomId);
+        broadcastPresence(meetingRoomId);
+        if (leavingPeer != null) {
+            broadcastPeerEvent(meetingRoomId, MeetingRoomPeerEventType.LEFT, leavingPeer, presence);
+        } else {
+            broadcastPeerEvent(meetingRoomId, MeetingRoomPeerEventType.SYNC, null, presence);
+        }
+        return presence;
+    }
+
+    @Override
+    public MeetingRoomPeerPresenceResponse getActivePeers(UUID meetingRoomId) {
+        if (meetingRoomRepository.findMeetingRoomById(meetingRoomId) == null) {
+            throw new ResourceNotFoundException("Meeting room not found");
+        }
+        assertCanViewMeetingRoom(meetingRoomId);
+        return buildPeerPresence(meetingRoomId);
     }
 
 }

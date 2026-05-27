@@ -10,10 +10,12 @@ import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
 import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomStatus;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomInviteRequest;
+import org.hrdroom.hrdroombackend.model.request.MeetingRoomPeerJoinRequest;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingActiveUserResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingParticipantResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomPeerPresenceResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingRoomStatsResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingRoomMemberDetailResponse;
 import org.hrdroom.hrdroombackend.service.MeetingRoomService;
@@ -133,6 +135,29 @@ private  final MeetingRoomService meetingRoomService;
     public ResponseEntity<ApiResponse<List<MeetingActiveUserResponse>>> getActiveUsers(@PathVariable UUID meetingRoomId) {
         List<MeetingActiveUserResponse> users = meetingRoomService.getActiveUsers(meetingRoomId);
         return ResponseEntity.ok(ApiResponse.success("active users fetched", users));
+    }
+
+    @Operation(description = "join a meeting room with a PeerJS peer id and broadcast active peers")
+    @PostMapping("/{meetingRoomId}/peers")
+    public ResponseEntity<ApiResponse<MeetingRoomPeerPresenceResponse>> joinMeetingRoomPeer(
+            @PathVariable UUID meetingRoomId,
+            @Valid @RequestBody MeetingRoomPeerJoinRequest request) {
+        MeetingRoomPeerPresenceResponse peers = meetingRoomService.joinMeetingRoomPeer(meetingRoomId, request);
+        return ResponseEntity.ok(ApiResponse.success("meeting room peer joined", peers));
+    }
+
+    @Operation(description = "leave a PeerJS meeting session and broadcast active peers")
+    @PostMapping("/{meetingRoomId}/peers/leave")
+    public ResponseEntity<ApiResponse<MeetingRoomPeerPresenceResponse>> leaveMeetingRoomPeer(@PathVariable UUID meetingRoomId) {
+        MeetingRoomPeerPresenceResponse peers = meetingRoomService.leaveMeetingRoomPeer(meetingRoomId);
+        return ResponseEntity.ok(ApiResponse.success("meeting room peer left", peers));
+    }
+
+    @Operation(description = "list active PeerJS peers for a meeting room")
+    @GetMapping("/{meetingRoomId}/peers")
+    public ResponseEntity<ApiResponse<MeetingRoomPeerPresenceResponse>> getActivePeers(@PathVariable UUID meetingRoomId) {
+        MeetingRoomPeerPresenceResponse peers = meetingRoomService.getActivePeers(meetingRoomId);
+        return ResponseEntity.ok(ApiResponse.success("meeting room peers fetched", peers));
     }
 
     @Operation(description = "full roster of every eligible member (all users in classrooms assigned to the assessment)")
