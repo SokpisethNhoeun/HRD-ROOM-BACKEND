@@ -7,6 +7,7 @@ import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
 import org.hrdroom.hrdroombackend.model.response.MeetingActiveUserResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingParticipantResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingRoomMemberDetailResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomPeerResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -102,6 +103,25 @@ LIMIT #{size} OFFSET #{offset};
 """)
     void joinMeetingRoom(@Param("meetingRoomId") UUID meetingRoomId, @Param("userId") UUID userId);
 
+    @Insert("""
+    INSERT INTO meeting_participant_sessions (meeting_participant_session_id, joined_at, left_at, meeting_room_id, user_id, peer_id)
+    VALUES (gen_random_uuid(), CURRENT_TIMESTAMP, NULL, #{meetingRoomId}, #{userId}, #{peerId})
+""")
+    void joinMeetingRoomWithPeer(@Param("meetingRoomId") UUID meetingRoomId,
+                                 @Param("userId") UUID userId,
+                                 @Param("peerId") String peerId);
+
+    @Update("""
+    UPDATE meeting_participant_sessions
+    SET peer_id = #{peerId}
+    WHERE meeting_room_id = #{meetingRoomId}
+      AND user_id = #{userId}
+      AND left_at IS NULL
+""")
+    int updateActivePeerId(@Param("meetingRoomId") UUID meetingRoomId,
+                           @Param("userId") UUID userId,
+                           @Param("peerId") String peerId);
+
     @Update("""
     UPDATE meeting_participant_sessions
     SET left_at = CURRENT_TIMESTAMP
@@ -193,6 +213,18 @@ LIMIT #{size} OFFSET #{offset};
 """)
     int countActiveInRoom(@Param("meetingRoomId") UUID meetingRoomId);
 
+    @Select("""
+    SELECT COUNT(*)
+    FROM meeting_participant_sessions
+    WHERE meeting_room_id = #{meetingRoomId}
+      AND peer_id = #{peerId}
+      AND user_id <> #{userId}
+      AND left_at IS NULL
+""")
+    int countActivePeerIdOwnedByOtherUser(@Param("meetingRoomId") UUID meetingRoomId,
+                                          @Param("peerId") String peerId,
+                                          @Param("userId") UUID userId);
+
     @Results({
             @Result(property = "userId",       column = "user_id"),
             @Result(property = "username",     column = "username"),
@@ -208,6 +240,52 @@ LIMIT #{size} OFFSET #{offset};
       AND mps.left_at IS NULL
 """)
     List<MeetingActiveUserResponse> findActiveUsers(@Param("meetingRoomId") UUID meetingRoomId);
+
+    @Results({
+            @Result(property = "userId",       column = "user_id"),
+            @Result(property = "peerId",       column = "peer_id"),
+            @Result(property = "username",     column = "username"),
+            @Result(property = "firstName",    column = "first_name"),
+            @Result(property = "lastName",     column = "last_name"),
+            @Result(property = "profileImage", column = "profile_image"),
+            @Result(property = "joinedAt",     column = "joined_at")
+    })
+    @Select("""
+    SELECT DISTINCT ON (u.user_id)
+           u.user_id, mps.peer_id, u.username, u.first_name, u.last_name, u.profile_image, mps.joined_at
+    FROM meeting_participant_sessions mps
+    JOIN users u ON u.user_id = mps.user_id
+    WHERE mps.meeting_room_id = #{meetingRoomId}
+      AND mps.left_at IS NULL
+      AND mps.peer_id IS NOT NULL
+      AND mps.peer_id <> ''
+    ORDER BY u.user_id, mps.joined_at DESC
+""")
+    List<MeetingRoomPeerResponse> findActivePeers(@Param("meetingRoomId") UUID meetingRoomId);
+
+    @Results({
+            @Result(property = "userId",       column = "user_id"),
+            @Result(property = "peerId",       column = "peer_id"),
+            @Result(property = "username",     column = "username"),
+            @Result(property = "firstName",    column = "first_name"),
+            @Result(property = "lastName",     column = "last_name"),
+            @Result(property = "profileImage", column = "profile_image"),
+            @Result(property = "joinedAt",     column = "joined_at")
+    })
+    @Select("""
+    SELECT u.user_id, mps.peer_id, u.username, u.first_name, u.last_name, u.profile_image, mps.joined_at
+    FROM meeting_participant_sessions mps
+    JOIN users u ON u.user_id = mps.user_id
+    WHERE mps.meeting_room_id = #{meetingRoomId}
+      AND mps.user_id = #{userId}
+      AND mps.left_at IS NULL
+      AND mps.peer_id IS NOT NULL
+      AND mps.peer_id <> ''
+    ORDER BY mps.joined_at DESC
+    LIMIT 1
+""")
+    MeetingRoomPeerResponse findActivePeerByUser(@Param("meetingRoomId") UUID meetingRoomId,
+                                                 @Param("userId") UUID userId);
 
     @Results({
             @Result(property = "meetingParticipantSessionId", column = "meeting_participant_session_id"),
