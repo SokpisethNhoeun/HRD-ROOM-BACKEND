@@ -18,4 +18,13 @@ public interface SubjectRepository {
 
     @Select("SELECT * FROM subjects WHERE is_deleted = false ORDER BY ${sort.value} LIMIT #{size} OFFSET #{page}")
     List<SubjectResponse> findAll(Integer page, Integer size,@Param("sort") SubjectSortBy sortBy);
+
+    @Select("INSERT INTO subjects (subject_name, description) VALUES (#{subjectName}, #{description}) RETURNING *")
+    Subject save(Subject subject);
+
+    @Select("UPDATE subjects SET subject_name = #{subjectName}, description = #{description}, updated_at = CURRENT_TIMESTAMP WHERE subject_id = #{subjectId} AND is_deleted = false RETURNING *")
+    Subject update(Subject subject);
+
+    @Select("UPDATE subjects SET is_deleted = true, updated_at = CURRENT_TIMESTAMP WHERE subject_id = #{subjectId} AND is_deleted = false RETURNING *")
+    Subject delete(UUID subjectId);
 }

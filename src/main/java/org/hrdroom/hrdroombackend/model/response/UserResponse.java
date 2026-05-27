@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 @Builder
@@ -31,5 +32,6 @@ public class UserResponse {
     private String role;
     private ActiveAcademicYearResponse activeAcademicYearId;
     private ClassroomProfileResponse classroom;
+    private List<String> taughtSubjects;
     private String knockUserToken;
 }

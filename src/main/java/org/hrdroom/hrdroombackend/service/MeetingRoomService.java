@@ -5,9 +5,11 @@ import jakarta.validation.constraints.Positive;
 import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
 import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomStatus;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomInviteRequest;
+import org.hrdroom.hrdroombackend.model.request.MeetingRoomPeerJoinRequest;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
 import org.hrdroom.hrdroombackend.model.response.MeetingActiveUserResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingParticipantResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomPeerPresenceResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingRoomStatsResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingRoomMemberDetailResponse;
 
@@ -36,7 +38,9 @@ public interface MeetingRoomService {
 
     MeetingRoomStatsResponse getStats(UUID meetingRoomId);
     List<MeetingActiveUserResponse> getActiveUsers(UUID meetingRoomId);
-    String createLiveKitToken(UUID meetingRoomId);
     List<MeetingRoomMemberDetailResponse> getEligibleMembers(UUID meetingRoomId);
     List<MeetingParticipantResponse> getSessionHistory(UUID meetingRoomId, @Positive int page, @Positive int size);
+    MeetingRoomPeerPresenceResponse joinMeetingRoomPeer(UUID meetingRoomId, @Valid MeetingRoomPeerJoinRequest request);
+    MeetingRoomPeerPresenceResponse leaveMeetingRoomPeer(UUID meetingRoomId);
+    MeetingRoomPeerPresenceResponse getActivePeers(UUID meetingRoomId);
 }

@@ -1,9 +1,7 @@
 package org.hrdroom.hrdroombackend.model.request.auth;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -15,9 +13,10 @@ import org.hrdroom.hrdroombackend.utils.ValidationUtils;
 @NoArgsConstructor
 @Builder
 public class ResetPasswordRequest {
-    @NotBlank(message = "currentPassword" + ValidationUtils.Messages.IS_REQUIRED)
-    @Size(min = 8, message = "currentPassword must be at least 8 characters")
-    private String currentPassword;
+
+    @NotBlank
+    @NotNull(message = "token" + ValidationUtils.Messages.IS_REQUIRED)
+    private String token;
 
     @NotBlank(message = "newPassword" + ValidationUtils.Messages.IS_REQUIRED)
     @Schema(example = "string")

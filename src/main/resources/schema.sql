@@ -253,7 +253,7 @@ CREATE TABLE grades (
                         score NUMERIC(5,2) NOT NULL,
                         feedback TEXT,
                         graded_at TIMESTAMPTZ NOT NULL,
-                        submission_id UUID NOT NULL,
+                        submission_id UUID NOT NULL UNIQUE,
                         user_id UUID NOT NULL,
 
                         CONSTRAINT fk_grades_submission
@@ -290,6 +290,7 @@ CREATE TABLE meeting_participant_sessions (
                                               meeting_participant_session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                                               joined_at TIMESTAMPTZ NOT NULL,
                                               left_at TIMESTAMPTZ,
+                                              peer_id VARCHAR(255),
                                               meeting_room_id UUID NOT NULL,
                                               user_id UUID NOT NULL,
 
@@ -301,6 +302,10 @@ CREATE TABLE meeting_participant_sessions (
                                                   FOREIGN KEY (user_id)
                                                       REFERENCES users(user_id)
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_meeting_participant_sessions_active_peer
+    ON meeting_participant_sessions (meeting_room_id, peer_id)
+    WHERE left_at IS NULL AND peer_id IS NOT NULL;
 
 -- =========================
 -- chat_messages
@@ -465,8 +470,6 @@ CREATE TABLE report_classrooms (
                                        FOREIGN KEY (report_id) REFERENCES reports(report_id) ON DELETE CASCADE
 );
 
--- classroom_id references an external classroom service.
-
 -- =========================
 -- user_activity_logs
 -- =========================
@@ -533,3 +536,46 @@ FROM chat_mentions cmt
          JOIN users mentioned
               ON mentioned.user_id = cmt.user_id;
 
+
+ALTER TABLE reports
+    DROP COLUMN classroom_id;
+-- classroom_id references an external classroom service.
+
+CREATE TYPE notification_type_enum AS ENUM (
+    'ASSESSMENT_ASSIGNED',
+    'ASSESSMENT_DUE',
+    'SUBMISSION_GRADED',
+    'MEETING_STARTED',
+    'MENTION'
+    );
+
+ALTER TABLE notifications
+    ALTER COLUMN type TYPE notification_type_enum
+        USING type::notification_type_enum;
+
+ALTER TABLE work_sessions
+    ADD COLUMN submission_id UUID,
+    ADD CONSTRAINT fk_work_sessions_submission
+        FOREIGN KEY (submission_id)
+            REFERENCES submissions(submission_id);
+
+ALTER TABLE submission_resources
+    ADD COLUMN resource_type resource_type_enum
+        NOT NULL DEFAULT 'FILE';
+
+INSERT INTO subjects (subject_name, description)
+VALUES
+    ('Next.js', 'Frontend framework for building modern React web applications'),
+    ('Spring Boot', 'Java backend framework for building REST APIs and web applications'),
+    ('Database', 'Database concepts including SQL, PostgreSQL, and data management'),
+    ('Java', 'Programming language commonly used for backend development'),
+    ('React', 'JavaScript library for building user interfaces'),
+    ('HTML', 'Markup language for creating web page structure'),
+    ('CSS', 'Stylesheet language for designing web pages'),
+    ('JavaScript', 'Programming language for interactive web development');
+ALTER TABLE meeting_participant_sessions
+    ADD COLUMN IF NOT EXISTS peer_id VARCHAR(255);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_meeting_participant_sessions_active_peer
+    ON meeting_participant_sessions (meeting_room_id, peer_id)
+    WHERE left_at IS NULL AND peer_id IS NOT NULL;

@@ -1,19 +1,22 @@
 package org.hrdroom.hrdroombackend.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.exception.BadRequestException;
 import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.model.entity.Assessment;
 import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
+import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomPeerEventType;
 import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomStatus;
 import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomInviteRequest;
+import org.hrdroom.hrdroombackend.model.request.MeetingRoomPeerJoinRequest;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
 import org.hrdroom.hrdroombackend.model.response.MeetingActiveUserResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingParticipantResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomPeerEventResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomPeerPresenceResponse;
+import org.hrdroom.hrdroombackend.model.response.MeetingRoomPeerResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingRoomPresenceResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingRoomStatsResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
@@ -24,19 +27,11 @@ import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.service.MeetingRoomService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.Base64;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -44,7 +39,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MeetingRoomServiceImpl implements MeetingRoomService {
     private static final int MAX_PAGE_SIZE = 100;
-    private static final String LIVEKIT_JWT_ALGORITHM = "HmacSHA256";
 
     private final MeetingRoomRepository meetingRoomRepository;
     private final AssessmentRepository assessmentRepository;
@@ -52,16 +46,6 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
     private final UserAuthenticated userAuthenticated;
     private final SimpMessagingTemplate messagingTemplate;
     private final ClassroomService classroomService;
-    private final ObjectMapper objectMapper;
-
-    @Value("${livekit.api-key:}")
-    private String liveKitApiKey;
-
-    @Value("${livekit.api-secret:}")
-    private String liveKitApiSecret;
-
-    @Value("${livekit.token-ttl-seconds:3600}")
-    private long liveKitTokenTtlSeconds;
 
     @Override
     public MeetingRoom getMeetingRoomByAssessmentId(UUID assessmentId) {
@@ -119,6 +103,55 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
                 .activeUsers(activeUsers)
                 .build();
         messagingTemplate.convertAndSend("/topic/meeting-room/" + meetingRoomId + "/presence", payload);
+    }
+
+    private MeetingRoomPeerPresenceResponse buildPeerPresence(UUID meetingRoomId) {
+        List<MeetingRoomPeerResponse> activePeers = meetingRoomRepository.findActivePeers(meetingRoomId);
+        return MeetingRoomPeerPresenceResponse.builder()
+                .activeCount(activePeers.size())
+                .peers(activePeers)
+                .build();
+    }
+
+    private void broadcastPeerEvent(UUID meetingRoomId,
+                                    MeetingRoomPeerEventType type,
+                                    MeetingRoomPeerResponse peer,
+                                    MeetingRoomPeerPresenceResponse presence) {
+        MeetingRoomPeerEventResponse payload = MeetingRoomPeerEventResponse.builder()
+                .type(type)
+                .peer(peer)
+                .activeCount(presence.getActiveCount())
+                .peers(presence.getPeers())
+                .build();
+        messagingTemplate.convertAndSend("/topic/meeting-room/" + meetingRoomId + "/peers", payload);
+    }
+
+    private MeetingRoom getJoinableMeetingRoom(UUID meetingRoomId, UserResponse current) {
+        MeetingRoom room = meetingRoomRepository.findMeetingRoomById(meetingRoomId);
+        if (room == null) {
+            throw new ResourceNotFoundException("Meeting room not found");
+        }
+        if (room.getStatus() == MeetingRoomStatus.CLOSED) {
+            throw new BadRequestException("Meeting room is closed");
+        }
+        if (!isTeacher(current)) {
+            UUID academicYearId = current.getActiveAcademicYearId().getAcademicYearId();
+            if (!meetingRoomRepository.canJoinMeetingRoom(meetingRoomId, academicYearId, current.getUserId())) {
+                throw new ForbiddenAccessException("You are not allowed to join this meeting room");
+            }
+        }
+        return room;
+    }
+
+    private String normalizePeerId(String peerId) {
+        if (peerId == null || peerId.isBlank()) {
+            throw new BadRequestException("peerId is required");
+        }
+        String normalized = peerId.trim();
+        if (normalized.length() > 255) {
+            throw new BadRequestException("peerId must not exceed 255 characters");
+        }
+        return normalized;
     }
 
     @Override
@@ -187,19 +220,7 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
     public void joinMeetingRoom(UUID meetingRoomId) {
         UserResponse current = userAuthenticated.getCurrentUser();
         UUID userId = current.getUserId();
-        MeetingRoom room = meetingRoomRepository.findMeetingRoomById(meetingRoomId);
-        if (room == null) {
-            throw new ResourceNotFoundException("Meeting room not found");
-        }
-        if (room.getStatus() == MeetingRoomStatus.CLOSED) {
-            throw new BadRequestException("Meeting room is closed");
-        }
-        if (!isTeacher(current)) {
-            UUID academicYearId = current.getActiveAcademicYearId().getAcademicYearId();
-            if (!meetingRoomRepository.canJoinMeetingRoom(meetingRoomId, academicYearId, userId)) {
-                throw new ForbiddenAccessException("You are not allowed to join this meeting room");
-            }
-        }
+        getJoinableMeetingRoom(meetingRoomId, current);
         if (meetingRoomRepository.countActiveParticipants(meetingRoomId, userId) > 0) {
             throw new BadRequestException("You are already in this meeting room");
         }
@@ -211,12 +232,17 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
     @Override
     public void leaveMeetingRoom(UUID meetingRoomId) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        MeetingRoomPeerResponse leavingPeer = meetingRoomRepository.findActivePeerByUser(meetingRoomId, userId);
 
         int updated = meetingRoomRepository.leaveMeetingRoom(meetingRoomId, userId);
         if (updated == 0) {
             throw new BadRequestException("You are not currently in this meeting room");
         }
         broadcastPresence(meetingRoomId);
+        if (leavingPeer != null) {
+            MeetingRoomPeerPresenceResponse presence = buildPeerPresence(meetingRoomId);
+            broadcastPeerEvent(meetingRoomId, MeetingRoomPeerEventType.LEFT, leavingPeer, presence);
+        }
     }
 
     @Override
@@ -313,46 +339,6 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
     }
 
     @Override
-    public String createLiveKitToken(UUID meetingRoomId) {
-        String apiKey = liveKitApiKey == null ? "" : liveKitApiKey.trim();
-        String apiSecret = liveKitApiSecret == null ? "" : liveKitApiSecret.trim();
-        if (isBlank(apiKey) || isBlank(apiSecret)) {
-            throw new BadRequestException("LiveKit is not configured");
-        }
-
-        MeetingRoom room = meetingRoomRepository.findMeetingRoomById(meetingRoomId);
-        if (room == null) {
-            throw new ResourceNotFoundException("Meeting room not found");
-        }
-        if (room.getStatus() == MeetingRoomStatus.CLOSED) {
-            throw new BadRequestException("Meeting room is closed");
-        }
-        assertCanViewMeetingRoom(meetingRoomId);
-
-        UserResponse current = userAuthenticated.getCurrentUser();
-        long now = Instant.now().getEpochSecond();
-        long ttl = liveKitTokenTtlSeconds > 0 ? liveKitTokenTtlSeconds : 3600;
-
-        Map<String, Object> videoGrant = new LinkedHashMap<>();
-        videoGrant.put("roomJoin", true);
-        videoGrant.put("room", meetingRoomId.toString());
-        videoGrant.put("canPublish", true);
-        videoGrant.put("canSubscribe", true);
-        videoGrant.put("canPublishData", true);
-
-        Map<String, Object> claims = new LinkedHashMap<>();
-        claims.put("iss", apiKey);
-        claims.put("sub", current.getUserId().toString());
-        claims.put("name", liveKitDisplayName(current));
-        claims.put("iat", now);
-        claims.put("nbf", now - 10);
-        claims.put("exp", now + ttl);
-        claims.put("video", videoGrant);
-
-        return signLiveKitJwt(claims, apiSecret);
-    }
-
-    @Override
     public List<MeetingRoomMemberDetailResponse> getEligibleMembers(UUID meetingRoomId) {
 
         if (meetingRoomRepository.findMeetingRoomById(meetingRoomId) == null) {
@@ -384,40 +370,58 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
         return meetingRoomRepository.findSessionHistory(meetingRoomId, offset, safeSize);
     }
 
-    private String signLiveKitJwt(Map<String, Object> claims, String apiSecret) {
-        try {
-            Map<String, Object> header = Map.of("alg", "HS256", "typ", "JWT");
-            String encodedHeader = base64Url(objectMapper.writeValueAsBytes(header));
-            String encodedClaims = base64Url(objectMapper.writeValueAsBytes(claims));
-            String signingInput = encodedHeader + "." + encodedClaims;
+    @Override
+    public MeetingRoomPeerPresenceResponse joinMeetingRoomPeer(UUID meetingRoomId, MeetingRoomPeerJoinRequest request) {
+        UserResponse current = userAuthenticated.getCurrentUser();
+        UUID userId = current.getUserId();
+        String peerId = normalizePeerId(request.getPeerId());
 
-            Mac mac = Mac.getInstance(LIVEKIT_JWT_ALGORITHM);
-            mac.init(new SecretKeySpec(apiSecret.getBytes(StandardCharsets.UTF_8), LIVEKIT_JWT_ALGORITHM));
-            String signature = base64Url(mac.doFinal(signingInput.getBytes(StandardCharsets.UTF_8)));
-            return signingInput + "." + signature;
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Unable to encode LiveKit token", e);
-        } catch (Exception e) {
-            throw new IllegalStateException("Unable to sign LiveKit token", e);
+        getJoinableMeetingRoom(meetingRoomId, current);
+
+        if (meetingRoomRepository.countActivePeerIdOwnedByOtherUser(meetingRoomId, peerId, userId) > 0) {
+            throw new BadRequestException("peerId is already active in this meeting room");
         }
+
+        if (meetingRoomRepository.countActiveParticipants(meetingRoomId, userId) > 0) {
+            meetingRoomRepository.updateActivePeerId(meetingRoomId, userId, peerId);
+        } else {
+            meetingRoomRepository.joinMeetingRoomWithPeer(meetingRoomId, userId, peerId);
+        }
+
+        MeetingRoomPeerResponse joinedPeer = meetingRoomRepository.findActivePeerByUser(meetingRoomId, userId);
+        MeetingRoomPeerPresenceResponse presence = buildPeerPresence(meetingRoomId);
+        broadcastPresence(meetingRoomId);
+        broadcastPeerEvent(meetingRoomId, MeetingRoomPeerEventType.JOINED, joinedPeer, presence);
+        return presence;
     }
 
-    private String base64Url(byte[] bytes) {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    @Override
+    public MeetingRoomPeerPresenceResponse leaveMeetingRoomPeer(UUID meetingRoomId) {
+        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        MeetingRoomPeerResponse leavingPeer = meetingRoomRepository.findActivePeerByUser(meetingRoomId, userId);
+
+        int updated = meetingRoomRepository.leaveMeetingRoom(meetingRoomId, userId);
+        if (updated == 0) {
+            throw new BadRequestException("You are not currently in this meeting room");
+        }
+
+        MeetingRoomPeerPresenceResponse presence = buildPeerPresence(meetingRoomId);
+        broadcastPresence(meetingRoomId);
+        if (leavingPeer != null) {
+            broadcastPeerEvent(meetingRoomId, MeetingRoomPeerEventType.LEFT, leavingPeer, presence);
+        } else {
+            broadcastPeerEvent(meetingRoomId, MeetingRoomPeerEventType.SYNC, null, presence);
+        }
+        return presence;
     }
 
-    private String liveKitDisplayName(UserResponse user) {
-        if (!isBlank(user.getFullName())) return user.getFullName();
-        String name = String.join(" ",
-                user.getFirstName() == null ? "" : user.getFirstName(),
-                user.getLastName() == null ? "" : user.getLastName()).trim();
-        if (!name.isBlank()) return name;
-        if (!isBlank(user.getUsername())) return user.getUsername();
-        return user.getUserId().toString();
-    }
-
-    private boolean isBlank(String value) {
-        return value == null || value.trim().isEmpty();
+    @Override
+    public MeetingRoomPeerPresenceResponse getActivePeers(UUID meetingRoomId) {
+        if (meetingRoomRepository.findMeetingRoomById(meetingRoomId) == null) {
+            throw new ResourceNotFoundException("Meeting room not found");
+        }
+        assertCanViewMeetingRoom(meetingRoomId);
+        return buildPeerPresence(meetingRoomId);
     }
 
 }
