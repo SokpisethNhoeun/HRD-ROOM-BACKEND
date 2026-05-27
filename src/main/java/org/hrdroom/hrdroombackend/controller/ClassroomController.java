@@ -1,6 +1,7 @@
 package org.hrdroom.hrdroombackend.controller;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.model.entity.Classroom;
@@ -18,6 +19,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/classrooms")
 @RequiredArgsConstructor
 @Validated
+@Tag(name = "Classroom Controller")
 public class ClassroomController {
 
     private final ClassroomService classroomService;
