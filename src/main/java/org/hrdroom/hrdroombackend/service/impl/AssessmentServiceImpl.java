@@ -94,6 +94,11 @@ public class AssessmentServiceImpl implements AssessmentService {
 
         Assessment inserted = assessmentRepository.insert(assessment);
 
+        assignAssessment(AssessmentAssignRequest.builder()
+                .classroomId(request.getClassroomIds())
+                .assessmentId(assessment.getAssessmentId())
+                .build());
+
         if (files != null && !files.isEmpty()) {
            files.forEach(file -> {
                FileMetaData fileMetaData = s3Utils.uploadFile(StorageFolder.ASSESSMENTS, file);

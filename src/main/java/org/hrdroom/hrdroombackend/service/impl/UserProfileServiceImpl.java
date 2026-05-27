@@ -101,7 +101,6 @@ public class UserProfileServiceImpl implements UserProfileService {
             if(classroom == null) classroom = new Classroom();
 
             userResponse.setClassroom(classroomMapper.toClassroomProfileResponse(classroom));
-
         }
 
         userResponse.setFullName(targetUser.getFullName());

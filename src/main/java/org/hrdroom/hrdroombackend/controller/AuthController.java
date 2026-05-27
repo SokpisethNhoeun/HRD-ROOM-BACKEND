@@ -5,18 +5,16 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.config.AppConfig;
 import org.hrdroom.hrdroombackend.model.enumeration.response.SuccessCode;
+import org.hrdroom.hrdroombackend.model.request.ValidationCurrentPasswordRequest;
 import org.hrdroom.hrdroombackend.model.request.auth.*;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.model.enumeration.OTP_ACTION;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.LoginResponse;
 import org.hrdroom.hrdroombackend.service.AuthService;
-import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,7 +33,16 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
-    private final UserAuthenticated userAuthenticated;
+
+    @PreAuthorize("isAuthenticated()")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Verify current user password")
+    @PostMapping("/verify-password")
+    public ResponseEntity<ApiResponse<Map<String, String>>> ValidateCurrentPassword(@Valid @RequestBody ValidationCurrentPasswordRequest request) {
+
+        ApiResponse<Map<String, String>> apiResponse = ApiResponse.success("Your current password are valid", authService.ValidCurrentPassword(request));
+        return ResponseEntity.ok(apiResponse);
+    }
 
     @Operation(
             summary = "Login user",
@@ -139,20 +146,6 @@ public class AuthController {
                 .code(SuccessCode.SUCCESS.name())
                 .timestamp(Instant.now())
                 .build());
-    }
-
-    @Operation(
-            summary = "Change password",
-            description = "Changes the authenticated user's password using the provided new password and confirmation password. This endpoint requires a bearer token."
-    )
-    @PreAuthorize("isAuthenticated()")
-    @SecurityRequirement(name = "bearerAuth")
-    @PostMapping("/password/change")
-    public ResponseEntity<ApiResponse<String>> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
-
-        authService.changePassword(request);
-
-        return ResponseEntity.ok(ApiResponse.any("Password has been changed successfully."));
     }
 
     @Operation(

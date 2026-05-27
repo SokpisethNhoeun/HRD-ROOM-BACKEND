@@ -1,6 +1,8 @@
 package org.hrdroom.hrdroombackend.service;
 
+import jakarta.validation.Valid;
 import org.hrdroom.hrdroombackend.exception.BadRequestException;
+import org.hrdroom.hrdroombackend.model.request.ValidationCurrentPasswordRequest;
 import org.hrdroom.hrdroombackend.model.request.auth.*;
 import org.hrdroom.hrdroombackend.model.response.ActiveAcademicYearResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
@@ -34,9 +36,9 @@ public interface AuthService {
 
     void resetPassword(ResetPasswordRequest request);
 
-    void changePassword(ChangePasswordRequest request);
-
     UserResponse getProfile(Authentication authentication);
 
     LoginResponse refreshToken(RefreshTokenRequest refreshTokenRequest);
+
+    Map<String, String> ValidCurrentPassword(ValidationCurrentPasswordRequest request);
 }

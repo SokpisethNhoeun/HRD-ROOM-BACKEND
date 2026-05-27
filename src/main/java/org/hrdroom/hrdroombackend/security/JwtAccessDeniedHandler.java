@@ -25,16 +25,11 @@ public class JwtAccessDeniedHandler implements AccessDeniedHandler {
     public void handle(HttpServletRequest request, HttpServletResponse response,
                        AccessDeniedException accessDeniedException) throws IOException, ServletException {
 
-        ApiResponse<Void> apiResponse = ApiResponse.<Void>builder()
-                .message("You don't have permission to access this resource")
-                .payload(null)
-                .status(HttpStatus.FORBIDDEN.value())
-                .code(AuthErrorCode.ACCESS_DENIED.name())
-                .isSuccess(false)
-                .timestamp(Instant.now())
-                .errors(null)
-                .path(request.getRequestURI())
-                .build();
+        ApiResponse<Void> apiResponse = ApiResponse.error(
+                "You don't have permission to access this resource",
+                HttpStatus.FORBIDDEN,
+                request
+        );
 
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);;
         response.setContentType("application/json");
