@@ -72,6 +72,52 @@ public interface DashboardRepository {
     Map<String, Object> findTeacherSummary(@Param("teacherId") UUID teacherId);
 
     /**
+     * Aggregate counts that back the predefined suggested questions. One row with keys:
+     *   high_gpa_students  - students whose AVG(grades.score) on AY assessments >= 85
+     *   on_time_students   - distinct students with at least one on-time submission
+     *   late_students      - distinct students with at least one late submission
+     *   at_risk_students   - students whose AVG(grades.score) on AY assessments < 70
+     */
+    @Select("""
+        WITH ay_assessments AS (
+            SELECT a.assessment_id, a.due_at
+            FROM assessments a
+            WHERE a.user_id = #{teacherId}
+              AND a.is_deleted = false
+        ),
+        student_avg AS (
+            SELECT s.user_id, AVG(g.score) AS avg_score
+            FROM submissions s
+            JOIN ay_assessments ta ON ta.assessment_id = s.assessment_id
+            JOIN grades g ON g.submission_id = s.submission_id
+            WHERE s.is_deleted = false
+            GROUP BY s.user_id
+        ),
+        student_subs AS (
+            SELECT
+                s.user_id,
+                COUNT(*) FILTER (
+                    WHERE s.submitted_at <= ta.due_at
+                      AND s.status != 'LATE'::submission_status_enum
+                ) AS on_time_subs,
+                COUNT(*) FILTER (
+                    WHERE s.submitted_at > ta.due_at
+                       OR s.status = 'LATE'::submission_status_enum
+                ) AS late_subs
+            FROM submissions s
+            JOIN ay_assessments ta ON ta.assessment_id = s.assessment_id
+            WHERE s.is_deleted = false
+            GROUP BY s.user_id
+        )
+        SELECT
+            (SELECT COUNT(*) FROM student_avg  WHERE avg_score >= 85)::int AS high_gpa_students,
+            (SELECT COUNT(*) FROM student_subs WHERE on_time_subs > 0)::int AS on_time_students,
+            (SELECT COUNT(*) FROM student_subs WHERE late_subs > 0)::int    AS late_students,
+            (SELECT COUNT(*) FROM student_avg  WHERE avg_score < 70)::int   AS at_risk_students
+    """)
+    Map<String, Object> findTeacherSuggestionStats(@Param("teacherId") UUID teacherId);
+
+    /**
      * Weekly trend rows for all submissions on assessments in the academic year. Keys per row:
      *   iso_dow            - 1 (Mon) .. 7 (Sun)
      *   on_time            - submitted_at <= due_at AND status != LATE

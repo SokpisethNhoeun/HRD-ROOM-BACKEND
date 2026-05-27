@@ -11,6 +11,7 @@ import org.hrdroom.hrdroombackend.model.response.StudentSummaryResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionDonutResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionTrendResponse;
 import org.hrdroom.hrdroombackend.model.response.TeacherDashboardResponse;
+import org.hrdroom.hrdroombackend.model.response.TeacherSuggestionStatsResponse;
 import org.hrdroom.hrdroombackend.model.response.TeacherSummaryResponse;
 import org.hrdroom.hrdroombackend.model.response.WeeklyVsRequiredResponse;
 
@@ -28,6 +29,7 @@ public interface DashboardService {
     List<StudentProgressResponse> getTeacherStudentProgress();
     List<CurrentTaskResponse> getTeacherCurrentTasks();
     ReminderResponse getTeacherReminder();
+    TeacherSuggestionStatsResponse getTeacherSuggestionStats();
     StudentInfoResponse getStudentInfo();
     StudentSummaryResponse getStudentSummary();
     SubmissionDonutResponse getStudentSubmissionTrendsDonut();
