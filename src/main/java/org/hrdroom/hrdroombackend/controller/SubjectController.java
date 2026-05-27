@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.config.AppConfig;
 import org.hrdroom.hrdroombackend.model.enumeration.subject.SubjectSortBy;
+import org.hrdroom.hrdroombackend.model.request.SubjectAssignRequest;
 import org.hrdroom.hrdroombackend.model.request.SubjectRequest;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.SubjectResponse;
@@ -99,9 +100,9 @@ public class SubjectController {
     @Operation(summary = "Assign subjects to a teacher")
     @PostMapping("/teacher/{teacherId}/assign")
     public ResponseEntity<ApiResponse<Void>> assignSubjects(
-            @PathVariable UUID teacherId, @RequestBody List<UUID> subjectIds
+            @PathVariable UUID teacherId, @Valid @RequestBody SubjectAssignRequest subjectIds
     ){
-        subjectService.assignSubjectsToTeacher(teacherId, subjectIds);
+        subjectService.assignSubjectsToTeacher(teacherId, subjectIds.getSubjectIds());
         return ResponseEntity.ok(ApiResponse.success("Subjects assigned to teacher successfully", null));
     }
 
