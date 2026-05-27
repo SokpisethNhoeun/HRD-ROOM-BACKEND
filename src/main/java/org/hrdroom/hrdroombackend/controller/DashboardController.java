@@ -16,6 +16,7 @@ import org.hrdroom.hrdroombackend.model.response.SubmissionDonutResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionTrendResponse;
 import org.hrdroom.hrdroombackend.model.response.WeeklyVsRequiredResponse;
 import org.hrdroom.hrdroombackend.service.DashboardService;
+import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,12 +32,17 @@ import java.util.List;
 public class DashboardController {
 
     private final DashboardService dashboardService;
+    private final UserAuthenticated userAuthenticated;
 
     @GetMapping
     @Operation(summary = "Get the authenticated user's dashboard (Teacher or Student)")
     public ApiResponse<Object> getDashboard() {
+        String role = userAuthenticated.getCurrentUser().getRole();
+        String message = "teacher".equalsIgnoreCase(role)
+                ? "Teacher dashboard retrieved successfully"
+                : "Dashboard retrieved successfully";
         return ApiResponse.success(
-                "Dashboard retrieved successfully",
+                message,
                 dashboardService.getDashboard()
         );
     }

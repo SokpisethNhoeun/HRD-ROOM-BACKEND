@@ -20,6 +20,7 @@ import org.hrdroom.hrdroombackend.model.response.SubmissionDonutResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionTrendPointResponse;
 import org.hrdroom.hrdroombackend.model.response.SubmissionTrendResponse;
 import org.hrdroom.hrdroombackend.model.response.TeacherDashboardResponse;
+import org.hrdroom.hrdroombackend.model.response.TeacherDashboardSummaryResponse;
 import org.hrdroom.hrdroombackend.model.response.TeacherSuggestionStatsResponse;
 import org.hrdroom.hrdroombackend.model.response.TeacherSummaryResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
@@ -39,6 +40,7 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -107,7 +109,7 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     public TeacherDashboardResponse getTeacherDashboard() {
         return new TeacherDashboardResponse(
-                getTeacherSummary(),
+                buildTeacherDashboardSummary(loadTeacherContext()),
                 getTeacherSubmissionTrend(),
                 getTeacherRecentTasks(),
                 getTeacherStudentProgress(),
@@ -194,6 +196,59 @@ public class DashboardServiceImpl implements DashboardService {
         int lateSubmissionRate  = submitted == 0 ? 0 : Math.round(late * 100f / submitted);
 
         return new TeacherSummaryResponse(totalTasks, totalSubmissionRate, lateSubmissionRate, atRisk);
+    }
+
+    private TeacherDashboardSummaryResponse buildTeacherDashboardSummary(TeacherContext ctx) {
+        Map<String, Object> metrics = dashboardRepository.findTeacherDashboardSummaryMetrics(ctx.teacherId());
+        WeekRange previousWeek = new WeekRange(
+                ctx.week().start().minus(7, ChronoUnit.DAYS),
+                ctx.week().start()
+        );
+        Map<String, Object> weeklyRates = dashboardRepository.findTeacherDashboardWeeklyRates(
+                ctx.teacherId(),
+                ctx.week().start(),
+                ctx.week().end(),
+                previousWeek.start(),
+                previousWeek.end()
+        );
+
+        double currentSubmissionRate = rate(
+                asInt(weeklyRates, "current_submitted_count"),
+                asInt(weeklyRates, "current_expected_count")
+        );
+        double previousSubmissionRate = rate(
+                asInt(weeklyRates, "previous_submitted_count"),
+                asInt(weeklyRates, "previous_expected_count")
+        );
+        double currentLateRate = rate(
+                asInt(weeklyRates, "current_late_count"),
+                asInt(weeklyRates, "current_submitted_count")
+        );
+        double previousLateRate = rate(
+                asInt(weeklyRates, "previous_late_count"),
+                asInt(weeklyRates, "previous_submitted_count")
+        );
+
+        return new TeacherDashboardSummaryResponse(
+                new TeacherDashboardSummaryResponse.TotalTasks(
+                        asInt(metrics, "total_tasks"),
+                        asInt(metrics, "total_classes")
+                ),
+                new TeacherDashboardSummaryResponse.ValueMetric(asInt(metrics, "active_tasks")),
+                buildRateMetric(currentSubmissionRate, previousSubmissionRate),
+                buildRateMetric(currentLateRate, previousLateRate),
+                new TeacherDashboardSummaryResponse.ValueMetric(asInt(metrics, "at_risk_count"))
+        );
+    }
+
+    private TeacherDashboardSummaryResponse.RateMetric buildRateMetric(double current, double previous) {
+        double delta = roundToTwo(current - previous);
+        return new TeacherDashboardSummaryResponse.RateMetric(
+                current,
+                roundToTwo(Math.abs(delta)),
+                changeDirection(delta),
+                "vs last week"
+        );
     }
 
     private List<RecentTaskResponse> buildRecentTasks(List<Map<String, Object>> rows) {
@@ -609,6 +664,16 @@ public class DashboardServiceImpl implements DashboardService {
         if (v == null) return 0;
         if (v instanceof Number n) return n.intValue();
         try { return Integer.parseInt(v.toString()); } catch (Exception e) { return 0; }
+    }
+
+    private static double rate(int value, int total) {
+        return total == 0 ? 0.0 : roundToTwo(value * 100.0 / total);
+    }
+
+    private static String changeDirection(double delta) {
+        if (delta > 0) return "INCREASE";
+        if (delta < 0) return "DECREASE";
+        return "NO_CHANGE";
     }
 
     private static Integer asIntegerOrNull(Map<String, Object> row, String key) {

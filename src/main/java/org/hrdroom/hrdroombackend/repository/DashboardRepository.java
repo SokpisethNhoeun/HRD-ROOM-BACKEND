@@ -72,6 +72,123 @@ public interface DashboardRepository {
     Map<String, Object> findTeacherSummary(@Param("teacherId") UUID teacherId);
 
     /**
+     * Root teacher dashboard summary. Keys:
+     *   total_tasks    - all non-deleted assessments created by the teacher
+     *   total_classes  - distinct classrooms assigned to those assessments
+     *   active_tasks   - IN_PROGRESS assessments created by the teacher
+     *   at_risk_count  - students whose average graded score on teacher assessments is below 60
+     */
+    @Select("""
+        WITH teacher_assessments AS (
+            SELECT a.assessment_id
+            FROM assessments a
+            WHERE a.user_id = #{teacherId}
+              AND a.is_deleted = false
+        ),
+        at_risk AS (
+            SELECT COUNT(*) AS at_risk_count
+            FROM (
+                SELECT s.user_id, AVG(g.score) AS avg_score
+                FROM submissions s
+                JOIN teacher_assessments ta ON ta.assessment_id = s.assessment_id
+                JOIN grades g ON g.submission_id = s.submission_id
+                JOIN users u ON u.user_id = s.user_id AND u.is_deleted = false
+                JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
+                WHERE s.is_deleted = false
+                  AND EXISTS (
+                      SELECT 1
+                      FROM assessment_assigns aa
+                      WHERE aa.assessment_id = ta.assessment_id
+                        AND aa.classroom_id = u.classroom_id
+                  )
+                GROUP BY s.user_id
+                HAVING AVG(g.score) < 60
+            ) ar
+        )
+        SELECT
+            (SELECT COUNT(*) FROM teacher_assessments)::int AS total_tasks,
+            (
+                SELECT COUNT(DISTINCT aa.classroom_id)
+                FROM assessment_assigns aa
+                JOIN teacher_assessments ta ON ta.assessment_id = aa.assessment_id
+            )::int AS total_classes,
+            (
+                SELECT COUNT(*)
+                FROM assessments a
+                WHERE a.user_id = #{teacherId}
+                  AND a.is_deleted = false
+                  AND a.status = 'IN_PROGRESS'::assessment_status_enum
+            )::int AS active_tasks,
+            COALESCE((SELECT at_risk_count FROM at_risk), 0)::int AS at_risk_count
+    """)
+    Map<String, Object> findTeacherDashboardSummaryMetrics(@Param("teacherId") UUID teacherId);
+
+    /**
+     * Weekly rate comparison for teacher root dashboard. Expected submissions are one per
+     * assigned student per assessment due in the period.
+     */
+    @Select("""
+        WITH periods AS (
+            SELECT 'current'::text AS period_name,
+                   #{weekStart}::timestamptz AS period_start,
+                   #{weekEnd}::timestamptz AS period_end
+            UNION ALL
+            SELECT 'previous'::text AS period_name,
+                   #{previousWeekStart}::timestamptz AS period_start,
+                   #{previousWeekEnd}::timestamptz AS period_end
+        ),
+        period_assessments AS (
+            SELECT p.period_name, p.period_end, a.assessment_id, a.due_at
+            FROM periods p
+            JOIN assessments a
+              ON a.user_id = #{teacherId}
+             AND a.is_deleted = false
+             AND a.due_at >= p.period_start
+             AND a.due_at < p.period_end
+        ),
+        expected AS (
+            SELECT
+                pa.period_name,
+                COUNT(*)::int AS expected_count
+            FROM period_assessments pa
+            JOIN assessment_assigns aa ON aa.assessment_id = pa.assessment_id
+            JOIN users u ON u.classroom_id = aa.classroom_id AND u.is_deleted = false
+            JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
+            GROUP BY pa.period_name
+        ),
+        submitted AS (
+            SELECT
+                pa.period_name,
+                COUNT(DISTINCT (s.user_id, s.assessment_id))::int AS submitted_count,
+                COUNT(DISTINCT (s.user_id, s.assessment_id)) FILTER (
+                    WHERE s.submitted_at > pa.due_at
+                       OR s.status = 'LATE'::submission_status_enum
+                )::int AS late_count
+            FROM period_assessments pa
+            JOIN submissions s ON s.assessment_id = pa.assessment_id
+                              AND s.is_deleted = false
+                              AND s.submitted_at < pa.period_end
+            JOIN users u ON u.user_id = s.user_id AND u.is_deleted = false
+            JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
+            JOIN assessment_assigns aa ON aa.assessment_id = pa.assessment_id
+                                      AND aa.classroom_id = u.classroom_id
+            GROUP BY pa.period_name
+        )
+        SELECT
+            COALESCE((SELECT expected_count FROM expected WHERE period_name = 'current'), 0)::int AS current_expected_count,
+            COALESCE((SELECT submitted_count FROM submitted WHERE period_name = 'current'), 0)::int AS current_submitted_count,
+            COALESCE((SELECT late_count FROM submitted WHERE period_name = 'current'), 0)::int AS current_late_count,
+            COALESCE((SELECT expected_count FROM expected WHERE period_name = 'previous'), 0)::int AS previous_expected_count,
+            COALESCE((SELECT submitted_count FROM submitted WHERE period_name = 'previous'), 0)::int AS previous_submitted_count,
+            COALESCE((SELECT late_count FROM submitted WHERE period_name = 'previous'), 0)::int AS previous_late_count
+    """)
+    Map<String, Object> findTeacherDashboardWeeklyRates(@Param("teacherId") UUID teacherId,
+                                                        @Param("weekStart") Instant weekStart,
+                                                        @Param("weekEnd") Instant weekEnd,
+                                                        @Param("previousWeekStart") Instant previousWeekStart,
+                                                        @Param("previousWeekEnd") Instant previousWeekEnd);
+
+    /**
      * Aggregate counts that back the predefined suggested questions. One row with keys:
      *   high_gpa_students  - students whose AVG(grades.score) on AY assessments >= 85
      *   on_time_students   - distinct students with at least one on-time submission
