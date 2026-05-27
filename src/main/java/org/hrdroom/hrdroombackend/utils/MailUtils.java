@@ -1,6 +1,5 @@
 package org.hrdroom.hrdroombackend.utils;
 
-import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,7 +33,7 @@ public class MailUtils {
             helper.setSubject(subject);
             helper.setText(html, true);
 
-            ClassPathResource logo = new ClassPathResource("static/Logo-GrowthyFlow.png");
+            ClassPathResource logo = new ClassPathResource("static/EduTrace.png");
             helper.addInline("logo", logo);
 
             mailSender.send(message);

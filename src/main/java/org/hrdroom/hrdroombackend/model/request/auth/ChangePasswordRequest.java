@@ -15,15 +15,13 @@ import org.hrdroom.hrdroombackend.utils.ValidationUtils;
 @Builder
 public class ChangePasswordRequest {
 
+    @NotBlank(message = "oldPassword" + ValidationUtils.Messages.IS_REQUIRED)
+    @Schema(example = "string")
+    private String oldPassword;
+
     @NotBlank(message = "newPassword" + ValidationUtils.Messages.IS_REQUIRED)
     @Schema(example = "string")
     @Pattern(regexp = ValidationUtils.Regex.STRONG_PASSWORD,
             message = "newPassword" + ValidationUtils.Messages.STRONG_PASSWORD)
     private String newPassword;
-
-    @NotBlank(message = "confirmNewPassword" + ValidationUtils.Messages.IS_REQUIRED)
-    @Schema(example = "string")
-    @Pattern(regexp = ValidationUtils.Regex.STRONG_PASSWORD,
-            message = "confirmNewPassword" + ValidationUtils.Messages.STRONG_PASSWORD)
-    private String confirmNewPassword;
 }

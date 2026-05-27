@@ -5,10 +5,12 @@ server:
 spring:
   config:
     import: optional:file:.env[.properties]
-#  jackson:
-#    property-naming-strategy: LOWER_CAMEL_CASE
+  jackson:
+    property-naming-strategy: LOWER_CAMEL_CASE
   application:
     name: HRDRoomBackend
+  main:
+    web-application-type: servlet
 
   datasource:
     url: ${DB_URL}
@@ -45,10 +47,6 @@ spring:
           ssl:
             enable: false
 
-mybatis:
-  configuration:
-    map-underscore-to-camel-case: true
-
 keycloak:
   url: ${KEYCLOAK_AUTH_SERVER_URL}
   client-id: ${KEYCLOAK_CLIENT_ID}
@@ -59,6 +57,12 @@ external:
   api:
     base-url: ${API_BASE_URL}
 
-admin:
-  username: ${ADMIN_USER}
-  password: ${ADMIN_PASSWORD}
+gemini:
+  api-key: ${GEMINI_API_KEY:}
+  model: ${GEMINI_MODEL:gemini-3.1-flash-lite}
+  base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+  timeout-ms: ${GEMINI_TIMEOUT_MS:15000}
+
+#admin:
+#  username: ${ADMIN_USER}
+#  password: ${ADMIN_PASSWORD}

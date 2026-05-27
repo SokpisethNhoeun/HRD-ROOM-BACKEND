@@ -201,7 +201,7 @@
     <div class="container">
 
         <div class="logo">
-            <img src="cid:logo" />
+            <img src="cid:logo" width="30%"/>
         </div>
 
         <div class="title">Verify your identity</div>
@@ -216,7 +216,7 @@
         <div class="otp-expiry">Expires in <span th:text="${expiryMinutes} ?: '10'">10</span> minutes</div>
 
         <div class="subtitle" style="margin-top: 5px; margin-bottom: 5px">
-            Thank you, GrowthyFlow's Team.
+            Thank you, EduTrace's Team.
         </div>
 
         <hr style="margin: 0px"/>
@@ -229,13 +229,13 @@
         <div class="footer" style="display: flex; justify-content: space-between;">
         <span class="footer-copy">
           &copy; <span th:text="${#dates.year(#dates.createNow())}">2025</span>
-          <span th:text="${appName} ?: 'GrowthyFlow'">GrowthyFlow</span>
+          <span th:text="${appName} ?: 'EduTrace'">EduTrace</span>
         </span>
-        <div class="footer-links">
-            <a th:href="${privacyUrl} ?: '#'" href="#">Privacy</a>
-            <a th:href="${termsUrl} ?: '#'" href="#">Terms</a>
-            <a th:href="${unsubscribeUrl} ?: '#'" href="#">Unsubscribe</a>
-        </div>
+<!--        <div class="footer-links">-->
+<!--            <a th:href="${privacyUrl} ?: '#'" href="#">Privacy</a>-->
+<!--            <a th:href="${termsUrl} ?: '#'" href="#">Terms</a>-->
+<!--            <a th:href="${unsubscribeUrl} ?: '#'" href="#">Unsubscribe</a>-->
+<!--        </div>-->
         </div>
     </div>
 </div>
