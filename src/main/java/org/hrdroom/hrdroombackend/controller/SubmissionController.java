@@ -65,7 +65,8 @@ public class SubmissionController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @Operation(summary = "Fetch specific submission")
+    @Operation(summary = "Fetch specific submis" +
+            "sion")
     @GetMapping("/{submissionId}")
     public ResponseEntity<ApiResponse<SubmissionResponse>> getSubmission(@PathVariable UUID submissionId){
         SubmissionResponse submissionResponse = submissionService.getSubmissionById(submissionId);

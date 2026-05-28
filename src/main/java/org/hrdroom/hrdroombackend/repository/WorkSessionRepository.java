@@ -26,19 +26,51 @@ public interface WorkSessionRepository {
     })
     WorkSession findById(UUID id);
 
-    @Select("SELECT * FROM work_sessions WHERE assessment_id = #{assessmentId}")
+    @Select("""
+        SELECT ws.*
+        FROM work_sessions ws
+        JOIN users u ON u.user_id = ws.user_id
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE ws.assessment_id = #{assessmentId}
+          AND lower(r.role_name) = 'student'
+    """)
     @ResultMap("WorkSessionMap")
     List<WorkSession> findByAssessmentId(UUID assessmentId);
 
-    @Select("SELECT * FROM work_sessions WHERE user_id = #{userId}")
+    @Select("""
+        SELECT ws.*
+        FROM work_sessions ws
+        JOIN users u ON u.user_id = ws.user_id
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE ws.user_id = #{userId}
+          AND lower(r.role_name) = 'student'
+    """)
     @ResultMap("WorkSessionMap")
     List<WorkSession> findByUserId(UUID userId);
 
-    @Select("SELECT * FROM work_sessions WHERE user_id = #{userId} AND assessment_id = #{assessmentId}")
+    @Select("""
+        SELECT ws.*
+        FROM work_sessions ws
+        JOIN users u ON u.user_id = ws.user_id
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE ws.user_id = #{userId}
+          AND ws.assessment_id = #{assessmentId}
+          AND lower(r.role_name) = 'student'
+    """)
     @ResultMap("WorkSessionMap")
     List<WorkSession> findByUserIdAndAssessmentId(@Param("userId") UUID userId, @Param("assessmentId") UUID assessmentId);
 
-    @Select("SELECT * FROM work_sessions WHERE user_id = #{userId} AND assessment_id = #{assessmentId} AND ended_at IS NULL LIMIT 1")
+    @Select("""
+        SELECT ws.*
+        FROM work_sessions ws
+        JOIN users u ON u.user_id = ws.user_id
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE ws.user_id = #{userId}
+          AND ws.assessment_id = #{assessmentId}
+          AND ws.ended_at IS NULL
+          AND lower(r.role_name) = 'student'
+        LIMIT 1
+    """)
     @ResultMap("WorkSessionMap")
     WorkSession findActiveSessionByUserIdAndAssessmentId(@Param("userId") UUID userId, @Param("assessmentId") UUID assessmentId);
 

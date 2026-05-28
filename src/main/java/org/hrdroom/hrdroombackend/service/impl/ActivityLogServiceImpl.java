@@ -6,9 +6,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hrdroom.hrdroombackend.exception.BadRequestException;
+import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.model.entity.UserActivityLog;
 import org.hrdroom.hrdroombackend.model.enumeration.UserActivityLogActionType;
+import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
 import org.hrdroom.hrdroombackend.model.request.ActivityLogCreateRequest;
 import org.hrdroom.hrdroombackend.model.response.ActivityLogResponse;
 import org.hrdroom.hrdroombackend.model.response.ActivityLogSummaryResponse;
@@ -70,6 +72,10 @@ public class ActivityLogServiceImpl implements ActivityLogService {
     @CacheEvict(value = "activityLogs", allEntries = true)
     public ActivityLogResponse createMyActivityLog(ActivityLogCreateRequest request) {
         UserResponse me = userAuthenticated.getCurrentUser();
+        if (!UserRole.STUDENT.getValue().equalsIgnoreCase(me.getRole())) {
+            throw new ForbiddenAccessException("Only students can create activity logs");
+        }
+
         Map<String, Object> metadata = request.getMetadata() == null ? Map.of() : request.getMetadata();
 
         UserActivityLog entity = new UserActivityLog();

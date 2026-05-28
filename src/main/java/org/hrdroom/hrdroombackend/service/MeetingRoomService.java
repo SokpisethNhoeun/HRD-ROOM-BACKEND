@@ -20,7 +20,6 @@ import java.util.UUID;
 public interface MeetingRoomService {
     MeetingRoom getMeetingRoomByAssessmentId(UUID assessmentId);
     void createMeetingRoom(MeetingRoomRequest req);
-    MeetingRoom createAndReturnMeetingRoom(@Valid MeetingRoomRequest req);
     void updateMeetingRoomToClosed(UUID meetingRoomId);
     void reopenMeetingRoom(UUID meetingRoomId);
     void updateMeetingRoomByAssessmentId(UUID assessmentId, MeetingRoomStatus status);
