@@ -20,9 +20,9 @@ public interface DashboardRepository {
      * Returns one row with keys:
      *   total_tasks         - count of assessments whose creator is in the academic year
      *   expected_count      - Σ students-per-assigned-classroom over those assessments
-     *   submitted_count     - submissions made against those assessments
-     *   late_count          - submissions where submitted_at > due_at OR status = LATE
-     *   at_risk_count       - students whose AVG(grades.score) on those assessments < 60
+     *   submitted_count     - latest submissions per assigned student/task
+     *   late_count          - latest submissions where submitted_at > due_at OR status = LATE
+     *   at_risk_count       - students whose AVG(grades.score) on those assessments <= 49
      */
     @Select("""
         WITH ay_assessments AS (
@@ -31,34 +31,44 @@ public interface DashboardRepository {
             WHERE a.user_id = #{teacherId}
               AND a.is_deleted = false
         ),
-        expected AS (
-            SELECT COUNT(*) AS expected_count
+        assigned_student_tasks AS (
+            SELECT DISTINCT ta.assessment_id, ta.due_at, u.user_id
             FROM ay_assessments ta
             JOIN assessment_assigns aa ON aa.assessment_id = ta.assessment_id
             JOIN users u ON u.classroom_id = aa.classroom_id AND u.is_deleted = false
             JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
         ),
+        latest_subs AS (
+            SELECT DISTINCT ON (ast.user_id, ast.assessment_id)
+                   ast.user_id, ast.assessment_id, ast.due_at,
+                   s.submission_id, s.status, s.submitted_at
+            FROM assigned_student_tasks ast
+            JOIN submissions s ON s.user_id = ast.user_id
+                              AND s.assessment_id = ast.assessment_id
+                              AND s.is_deleted = false
+            ORDER BY ast.user_id, ast.assessment_id, s.submitted_at DESC, s.submission_id DESC
+        ),
+        expected AS (
+            SELECT COUNT(*) AS expected_count
+            FROM assigned_student_tasks
+        ),
         submitted AS (
             SELECT
                 COUNT(*) AS submitted_count,
                 COUNT(*) FILTER (
-                    WHERE s.submitted_at > ta.due_at
-                       OR s.status = 'LATE'::submission_status_enum
+                    WHERE submitted_at > due_at
+                       OR status = 'LATE'::submission_status_enum
                 ) AS late_count
-            FROM submissions s
-            JOIN ay_assessments ta ON ta.assessment_id = s.assessment_id
-            WHERE s.is_deleted = false
+            FROM latest_subs
         ),
         at_risk AS (
             SELECT COUNT(*) AS at_risk_count
             FROM (
-                SELECT s.user_id, AVG(g.score) AS avg_score
-                FROM submissions s
-                JOIN ay_assessments ta ON ta.assessment_id = s.assessment_id
-                JOIN grades g ON g.submission_id = s.submission_id
-                WHERE s.is_deleted = false
-                GROUP BY s.user_id
-                HAVING AVG(g.score) < 60
+                SELECT ls.user_id, AVG(g.score) AS avg_score
+                FROM latest_subs ls
+                JOIN grades g ON g.submission_id = ls.submission_id
+                GROUP BY ls.user_id
+                HAVING AVG(g.score) <= 49
             ) ar
         )
         SELECT
@@ -76,33 +86,39 @@ public interface DashboardRepository {
      *   total_tasks    - all non-deleted assessments created by the teacher
      *   total_classes  - distinct classrooms assigned to those assessments
      *   active_tasks   - IN_PROGRESS assessments created by the teacher
-     *   at_risk_count  - students whose average graded score on teacher assessments is below 60
+     *   at_risk_count  - students whose average graded score on teacher assessments is <= 49
      */
     @Select("""
         WITH teacher_assessments AS (
-            SELECT a.assessment_id
+            SELECT a.assessment_id, a.due_at
             FROM assessments a
             WHERE a.user_id = #{teacherId}
               AND a.is_deleted = false
         ),
+        assigned_student_tasks AS (
+            SELECT DISTINCT ta.assessment_id, ta.due_at, u.user_id
+            FROM teacher_assessments ta
+            JOIN assessment_assigns aa ON aa.assessment_id = ta.assessment_id
+            JOIN users u ON u.classroom_id = aa.classroom_id AND u.is_deleted = false
+            JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
+        ),
+        latest_subs AS (
+            SELECT DISTINCT ON (ast.user_id, ast.assessment_id)
+                   ast.user_id, ast.assessment_id, s.submission_id
+            FROM assigned_student_tasks ast
+            JOIN submissions s ON s.user_id = ast.user_id
+                              AND s.assessment_id = ast.assessment_id
+                              AND s.is_deleted = false
+            ORDER BY ast.user_id, ast.assessment_id, s.submitted_at DESC, s.submission_id DESC
+        ),
         at_risk AS (
             SELECT COUNT(*) AS at_risk_count
             FROM (
-                SELECT s.user_id, AVG(g.score) AS avg_score
-                FROM submissions s
-                JOIN teacher_assessments ta ON ta.assessment_id = s.assessment_id
-                JOIN grades g ON g.submission_id = s.submission_id
-                JOIN users u ON u.user_id = s.user_id AND u.is_deleted = false
-                JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
-                WHERE s.is_deleted = false
-                  AND EXISTS (
-                      SELECT 1
-                      FROM assessment_assigns aa
-                      WHERE aa.assessment_id = ta.assessment_id
-                        AND aa.classroom_id = u.classroom_id
-                  )
-                GROUP BY s.user_id
-                HAVING AVG(g.score) < 60
+                SELECT ls.user_id, AVG(g.score) AS avg_score
+                FROM latest_subs ls
+                JOIN grades g ON g.submission_id = ls.submission_id
+                GROUP BY ls.user_id
+                HAVING AVG(g.score) <= 49
             ) ar
         )
         SELECT
@@ -149,30 +165,43 @@ public interface DashboardRepository {
         expected AS (
             SELECT
                 pa.period_name,
-                COUNT(*)::int AS expected_count
+                COUNT(DISTINCT (u.user_id, pa.assessment_id))::int AS expected_count
             FROM period_assessments pa
             JOIN assessment_assigns aa ON aa.assessment_id = pa.assessment_id
             JOIN users u ON u.classroom_id = aa.classroom_id AND u.is_deleted = false
             JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
             GROUP BY pa.period_name
         ),
+        assigned_student_tasks AS (
+            SELECT DISTINCT
+                pa.period_name, pa.period_end, pa.assessment_id, pa.due_at, u.user_id
+            FROM period_assessments pa
+            JOIN assessment_assigns aa ON aa.assessment_id = pa.assessment_id
+            JOIN users u ON u.classroom_id = aa.classroom_id AND u.is_deleted = false
+            JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
+        ),
+        latest_subs AS (
+            SELECT DISTINCT ON (ast.period_name, ast.user_id, ast.assessment_id)
+                   ast.period_name, ast.user_id, ast.assessment_id, ast.due_at,
+                   s.status, s.submitted_at
+            FROM assigned_student_tasks ast
+            JOIN submissions s ON s.assessment_id = ast.assessment_id
+                              AND s.user_id = ast.user_id
+                              AND s.is_deleted = false
+                              AND s.submitted_at < ast.period_end
+            ORDER BY ast.period_name, ast.user_id, ast.assessment_id,
+                     s.submitted_at DESC, s.submission_id DESC
+        ),
         submitted AS (
             SELECT
-                pa.period_name,
-                COUNT(DISTINCT (s.user_id, s.assessment_id))::int AS submitted_count,
-                COUNT(DISTINCT (s.user_id, s.assessment_id)) FILTER (
-                    WHERE s.submitted_at > pa.due_at
-                       OR s.status = 'LATE'::submission_status_enum
+                period_name,
+                COUNT(*)::int AS submitted_count,
+                COUNT(*) FILTER (
+                    WHERE submitted_at > due_at
+                       OR status = 'LATE'::submission_status_enum
                 )::int AS late_count
-            FROM period_assessments pa
-            JOIN submissions s ON s.assessment_id = pa.assessment_id
-                              AND s.is_deleted = false
-                              AND s.submitted_at < pa.period_end
-            JOIN users u ON u.user_id = s.user_id AND u.is_deleted = false
-            JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
-            JOIN assessment_assigns aa ON aa.assessment_id = pa.assessment_id
-                                      AND aa.classroom_id = u.classroom_id
-            GROUP BY pa.period_name
+            FROM latest_subs
+            GROUP BY period_name
         )
         SELECT
             COALESCE((SELECT expected_count FROM expected WHERE period_name = 'current'), 0)::int AS current_expected_count,
@@ -193,7 +222,7 @@ public interface DashboardRepository {
      *   high_gpa_students  - students whose AVG(grades.score) on AY assessments >= 85
      *   on_time_students   - distinct students with at least one on-time submission
      *   late_students      - distinct students with at least one late submission
-     *   at_risk_students   - students whose AVG(grades.score) on AY assessments < 70
+     *   at_risk_students   - students whose AVG(grades.score) on AY assessments <= 49
      */
     @Select("""
         WITH ay_assessments AS (
@@ -202,63 +231,95 @@ public interface DashboardRepository {
             WHERE a.user_id = #{teacherId}
               AND a.is_deleted = false
         ),
+        assigned_student_tasks AS (
+            SELECT DISTINCT ta.assessment_id, ta.due_at, u.user_id
+            FROM ay_assessments ta
+            JOIN assessment_assigns aa ON aa.assessment_id = ta.assessment_id
+            JOIN users u ON u.classroom_id = aa.classroom_id AND u.is_deleted = false
+            JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
+        ),
+        latest_subs AS (
+            SELECT DISTINCT ON (ast.user_id, ast.assessment_id)
+                   ast.user_id, ast.assessment_id, ast.due_at,
+                   s.submission_id, s.status, s.submitted_at
+            FROM assigned_student_tasks ast
+            JOIN submissions s ON s.user_id = ast.user_id
+                              AND s.assessment_id = ast.assessment_id
+                              AND s.is_deleted = false
+            ORDER BY ast.user_id, ast.assessment_id, s.submitted_at DESC, s.submission_id DESC
+        ),
         student_avg AS (
-            SELECT s.user_id, AVG(g.score) AS avg_score
-            FROM submissions s
-            JOIN ay_assessments ta ON ta.assessment_id = s.assessment_id
-            JOIN grades g ON g.submission_id = s.submission_id
-            WHERE s.is_deleted = false
-            GROUP BY s.user_id
+            SELECT ls.user_id, AVG(g.score) AS avg_score
+            FROM latest_subs ls
+            JOIN grades g ON g.submission_id = ls.submission_id
+            GROUP BY ls.user_id
         ),
         student_subs AS (
             SELECT
-                s.user_id,
+                user_id,
                 COUNT(*) FILTER (
-                    WHERE s.submitted_at <= ta.due_at
-                      AND s.status != 'LATE'::submission_status_enum
+                    WHERE submitted_at <= due_at
+                      AND status != 'LATE'::submission_status_enum
                 ) AS on_time_subs,
                 COUNT(*) FILTER (
-                    WHERE s.submitted_at > ta.due_at
-                       OR s.status = 'LATE'::submission_status_enum
+                    WHERE submitted_at > due_at
+                       OR status = 'LATE'::submission_status_enum
                 ) AS late_subs
-            FROM submissions s
-            JOIN ay_assessments ta ON ta.assessment_id = s.assessment_id
-            WHERE s.is_deleted = false
-            GROUP BY s.user_id
+            FROM latest_subs
+            GROUP BY user_id
         )
         SELECT
             (SELECT COUNT(*) FROM student_avg  WHERE avg_score >= 85)::int AS high_gpa_students,
             (SELECT COUNT(*) FROM student_subs WHERE on_time_subs > 0)::int AS on_time_students,
             (SELECT COUNT(*) FROM student_subs WHERE late_subs > 0)::int    AS late_students,
-            (SELECT COUNT(*) FROM student_avg  WHERE avg_score < 70)::int   AS at_risk_students
+            (SELECT COUNT(*) FROM student_avg  WHERE avg_score <= 49)::int  AS at_risk_students
     """)
     Map<String, Object> findTeacherSuggestionStats(@Param("teacherId") UUID teacherId);
 
     /**
-     * Weekly trend rows for all submissions on assessments in the academic year. Keys per row:
+     * Weekly trend rows for latest submissions on assessments in the academic year. Keys per row:
      *   iso_dow            - 1 (Mon) .. 7 (Sun)
      *   on_time            - submitted_at <= due_at AND status != LATE
      *   late_submission    - submitted_at > due_at OR status = LATE
      */
     @Select("""
+        WITH teacher_assessments AS (
+            SELECT a.assessment_id, a.due_at
+            FROM assessments a
+            WHERE a.user_id = #{teacherId}
+              AND a.is_deleted = false
+        ),
+        assigned_student_tasks AS (
+            SELECT DISTINCT ta.assessment_id, ta.due_at, u.user_id
+            FROM teacher_assessments ta
+            JOIN assessment_assigns aa ON aa.assessment_id = ta.assessment_id
+            JOIN users u ON u.classroom_id = aa.classroom_id AND u.is_deleted = false
+            JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
+        ),
+        latest_subs AS (
+            SELECT DISTINCT ON (ast.user_id, ast.assessment_id)
+                   ast.user_id, ast.assessment_id, ast.due_at,
+                   s.status, s.submitted_at
+            FROM assigned_student_tasks ast
+            JOIN submissions s ON s.user_id = ast.user_id
+                              AND s.assessment_id = ast.assessment_id
+                              AND s.is_deleted = false
+            ORDER BY ast.user_id, ast.assessment_id, s.submitted_at DESC, s.submission_id DESC
+        )
         SELECT
-            EXTRACT(ISODOW FROM s.submitted_at)::int AS iso_dow,
+            EXTRACT(ISODOW FROM submitted_at)::int AS iso_dow,
             COUNT(*) FILTER (
-                WHERE s.submitted_at <= a.due_at
-                  AND s.status != 'LATE'::submission_status_enum
+                WHERE submitted_at <= due_at
+                  AND status != 'LATE'::submission_status_enum
             )::int AS on_time,
             COUNT(*) FILTER (
-                WHERE s.submitted_at > a.due_at
-                   OR s.status = 'LATE'::submission_status_enum
+                WHERE submitted_at > due_at
+                   OR status = 'LATE'::submission_status_enum
             )::int AS late_submission
-        FROM submissions s
-        JOIN assessments a ON a.assessment_id = s.assessment_id
-        WHERE a.user_id = #{teacherId}
-          AND a.is_deleted = false
-          AND s.is_deleted = false
-          AND s.submitted_at >= #{weekStart}
-          AND s.submitted_at <  #{weekEnd}
-        GROUP BY EXTRACT(ISODOW FROM s.submitted_at)
+        FROM latest_subs
+        WHERE submitted_at >= #{weekStart}
+          AND submitted_at <  #{weekEnd}
+        GROUP BY EXTRACT(ISODOW FROM submitted_at)
     """)
     List<Map<String, Object>> findTeacherWeeklyTrend(@Param("teacherId") UUID teacherId,
                                                      @Param("weekStart") Instant weekStart,
@@ -284,16 +345,21 @@ public interface DashboardRepository {
                      LIMIT 1
                    ) AS classroom_id,
                    COALESCE((
-                     SELECT COUNT(*)
+                     SELECT COUNT(DISTINCT u.user_id)
                      FROM assessment_assigns aa
                      JOIN users u ON u.classroom_id = aa.classroom_id AND u.is_deleted = false
                      JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
                      WHERE aa.assessment_id = ta.assessment_id
                    ), 0) AS expected_count,
                    COALESCE((
-                     SELECT COUNT(*)
+                     SELECT COUNT(DISTINCT s.user_id)
                      FROM submissions s
-                     WHERE s.assessment_id = ta.assessment_id AND s.is_deleted = false
+                     JOIN users u ON u.user_id = s.user_id AND u.is_deleted = false
+                     JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
+                     JOIN assessment_assigns aa ON aa.assessment_id = ta.assessment_id
+                                               AND aa.classroom_id = u.classroom_id
+                     WHERE s.assessment_id = ta.assessment_id
+                       AND s.is_deleted = false
                    ), 0) AS submitted_count
             FROM ay_assessments ta
         )
@@ -303,7 +369,7 @@ public interface DashboardRepository {
                pa.due_at,
                pa.status::text    AS status,
                CASE WHEN pa.expected_count = 0 THEN 0
-                    ELSE ROUND(pa.submitted_count * 100.0 / pa.expected_count)::int
+                    ELSE LEAST(100, ROUND(pa.submitted_count * 100.0 / pa.expected_count)::int)
                END AS submission_rate
         FROM per_assessment pa
         ORDER BY pa.created_at DESC
@@ -333,16 +399,21 @@ public interface DashboardRepository {
                      LIMIT 1
                    ) AS classroom_id,
                    COALESCE((
-                     SELECT COUNT(*)
+                     SELECT COUNT(DISTINCT u.user_id)
                      FROM assessment_assigns aa
                      JOIN users u ON u.classroom_id = aa.classroom_id AND u.is_deleted = false
                      JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
                      WHERE aa.assessment_id = ta.assessment_id
                    ), 0) AS expected_count,
                    COALESCE((
-                     SELECT COUNT(*)
+                     SELECT COUNT(DISTINCT s.user_id)
                      FROM submissions s
-                     WHERE s.assessment_id = ta.assessment_id AND s.is_deleted = false
+                     JOIN users u ON u.user_id = s.user_id AND u.is_deleted = false
+                     JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
+                     JOIN assessment_assigns aa ON aa.assessment_id = ta.assessment_id
+                                               AND aa.classroom_id = u.classroom_id
+                     WHERE s.assessment_id = ta.assessment_id
+                       AND s.is_deleted = false
                    ), 0) AS submitted_count
             FROM ay_assessments ta
         )
@@ -353,7 +424,7 @@ public interface DashboardRepository {
                pa.due_at,
                pa.status::text    AS status,
                CASE WHEN pa.expected_count = 0 THEN 0
-                    ELSE ROUND(pa.submitted_count * 100.0 / pa.expected_count)::int
+                    ELSE LEAST(100, ROUND(pa.submitted_count * 100.0 / pa.expected_count)::int)
                END AS submission_rate
         FROM per_assessment pa
         ORDER BY pa.start_at DESC
@@ -363,7 +434,7 @@ public interface DashboardRepository {
                                                              @Param("limit") int limit);
 
     /**
-     * Top N at-risk students in the academic year (avg score on AY assessments < 60).
+     * Top N at-risk students in the academic year (avg score on AY assessments <= 49).
      * Pool: students enrolled in a classroom that received at least one AY assessment.
      * Keys per row:
      *   student_id, student_name, email, profile_image, classroom_id,
@@ -376,49 +447,51 @@ public interface DashboardRepository {
             WHERE a.user_id = #{teacherId}
               AND a.is_deleted = false
         ),
-        student_stats AS (
-            SELECT
+        assigned_student_tasks AS (
+            SELECT DISTINCT
                 u.user_id AS student_id,
                 (u.first_name || ' ' || u.last_name) AS student_name,
                 u.email,
                 u.profile_image,
                 u.classroom_id,
+                ta.assessment_id,
+                ta.due_at
+            FROM ay_assessments ta
+            JOIN assessment_assigns aa ON aa.assessment_id = ta.assessment_id
+            JOIN users u ON u.classroom_id = aa.classroom_id AND u.is_deleted = false
+            JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
+        ),
+        latest_subs AS (
+            SELECT DISTINCT ON (ast.student_id, ast.assessment_id)
+                   ast.student_id, ast.assessment_id, ast.due_at,
+                   s.submission_id, s.status, s.submitted_at
+            FROM assigned_student_tasks ast
+            JOIN submissions s ON s.user_id = ast.student_id
+                              AND s.assessment_id = ast.assessment_id
+                              AND s.is_deleted = false
+            ORDER BY ast.student_id, ast.assessment_id, s.submitted_at DESC, s.submission_id DESC
+        ),
+        student_stats AS (
+            SELECT
+                ast.student_id,
+                ast.student_name,
+                ast.email,
+                ast.profile_image,
+                ast.classroom_id,
                 ROUND(AVG(g.score))::int AS average_score,
                 COUNT(g.grade_id)::int   AS graded_task_count,
-                (
-                    SELECT COUNT(*)
-                    FROM ay_assessments ta2
-                    JOIN assessment_assigns aa ON aa.assessment_id = ta2.assessment_id
-                    WHERE aa.classroom_id = u.classroom_id
-                )::int AS assigned_count,
-                (
-                    SELECT COUNT(*)
-                    FROM submissions s2
-                    JOIN ay_assessments ta2 ON ta2.assessment_id = s2.assessment_id
-                    WHERE s2.user_id = u.user_id AND s2.is_deleted = false
-                )::int AS submitted_count,
-                (
-                    SELECT COUNT(*)
-                    FROM submissions s2
-                    JOIN ay_assessments ta2 ON ta2.assessment_id = s2.assessment_id
-                    WHERE s2.user_id = u.user_id
-                      AND s2.is_deleted = false
-                      AND (s2.submitted_at > ta2.due_at OR s2.status = 'LATE'::submission_status_enum)
+                COUNT(DISTINCT ast.assessment_id)::int AS assigned_count,
+                COUNT(DISTINCT ls.assessment_id)::int AS submitted_count,
+                COUNT(DISTINCT ls.assessment_id) FILTER (
+                    WHERE ls.submitted_at > ls.due_at
+                       OR ls.status = 'LATE'::submission_status_enum
                 )::int AS late_count
-            FROM submissions s
-            JOIN ay_assessments ta ON ta.assessment_id = s.assessment_id
-            JOIN grades g ON g.submission_id = s.submission_id
-            JOIN users u ON u.user_id = s.user_id AND u.is_deleted = false
-            JOIN roles r ON r.role_id = u.role_id AND lower(r.role_name) = 'student'
-            WHERE s.is_deleted = false
-              AND EXISTS (
-                  SELECT 1
-                  FROM assessment_assigns aa
-                  JOIN ay_assessments ta2 ON ta2.assessment_id = aa.assessment_id
-                  WHERE aa.classroom_id = u.classroom_id
-              )
-            GROUP BY u.user_id, u.first_name, u.last_name, u.email, u.profile_image, u.classroom_id
-            HAVING AVG(g.score) < 60
+            FROM assigned_student_tasks ast
+            LEFT JOIN latest_subs ls ON ls.student_id = ast.student_id
+                                    AND ls.assessment_id = ast.assessment_id
+            LEFT JOIN grades g ON g.submission_id = ls.submission_id
+            GROUP BY ast.student_id, ast.student_name, ast.email, ast.profile_image, ast.classroom_id
+            HAVING AVG(g.score) <= 49
         )
         SELECT
             ss.student_id,
@@ -429,10 +502,10 @@ public interface DashboardRepository {
             ss.average_score,
             ss.graded_task_count,
             CASE WHEN ss.assigned_count = 0 THEN 0
-                 ELSE ROUND(ss.submitted_count * 100.0 / ss.assigned_count)::int
+                 ELSE LEAST(100, ROUND(ss.submitted_count * 100.0 / ss.assigned_count)::int)
             END AS completion_rate,
             CASE WHEN ss.submitted_count = 0 THEN 0
-                 ELSE ROUND(ss.late_count * 100.0 / ss.submitted_count)::int
+                 ELSE LEAST(100, ROUND(ss.late_count * 100.0 / ss.submitted_count)::int)
             END AS late_rate
         FROM student_stats ss
         ORDER BY ss.average_score ASC
@@ -478,18 +551,26 @@ public interface DashboardRepository {
      */
     @Select("""
         WITH assigned AS (
-            SELECT aa.assessment_id, a.due_at
+            SELECT DISTINCT aa.assessment_id, a.due_at
             FROM assessment_assigns aa
             JOIN assessments a ON a.assessment_id = aa.assessment_id AND a.is_deleted = false
             JOIN users creator ON creator.user_id = a.user_id
             WHERE creator.academic_year_id = #{academicYearId}
               AND aa.classroom_id = (SELECT classroom_id FROM users WHERE user_id = #{userId})
         ),
-        my_subs AS (
-            SELECT s.submission_id, s.status, s.submitted_at, a.due_at
+        my_latest_subs AS (
+            SELECT DISTINCT ON (s.assessment_id)
+                   s.assessment_id, s.submission_id, s.status, s.submitted_at, a.due_at
             FROM submissions s
             JOIN assigned a ON a.assessment_id = s.assessment_id
-            WHERE s.user_id = #{userId} AND s.is_deleted = false
+            WHERE s.user_id = #{userId}
+              AND s.is_deleted = false
+            ORDER BY s.assessment_id, s.submitted_at DESC, s.submission_id DESC
+        ),
+        my_subs AS (
+            SELECT s.submission_id, s.status, s.submitted_at, a.due_at
+            FROM my_latest_subs s
+            JOIN assigned a ON a.assessment_id = s.assessment_id
         )
         SELECT
             (SELECT COUNT(*) FROM assigned)::int AS total_tasks,
@@ -501,30 +582,41 @@ public interface DashboardRepository {
                                            @Param("academicYearId") UUID academicYearId);
 
     /**
-     * Student weekly trend rows on AY assessments. Keys per row:
+     * Student weekly trend rows for latest submissions on AY assessments. Keys per row:
      *   iso_dow, on_time, late_submission
      */
     @Select("""
+        WITH assigned AS (
+            SELECT DISTINCT a.assessment_id, a.due_at
+            FROM assessment_assigns aa
+            JOIN assessments a ON a.assessment_id = aa.assessment_id AND a.is_deleted = false
+            JOIN users creator ON creator.user_id = a.user_id
+            WHERE creator.academic_year_id = #{academicYearId}
+              AND aa.classroom_id = (SELECT classroom_id FROM users WHERE user_id = #{userId})
+        ),
+        my_latest_subs AS (
+            SELECT DISTINCT ON (s.assessment_id)
+                   s.assessment_id, s.status, s.submitted_at, a.due_at
+            FROM submissions s
+            JOIN assigned a ON a.assessment_id = s.assessment_id
+            WHERE s.user_id = #{userId}
+              AND s.is_deleted = false
+            ORDER BY s.assessment_id, s.submitted_at DESC, s.submission_id DESC
+        )
         SELECT
-            EXTRACT(ISODOW FROM s.submitted_at)::int AS iso_dow,
+            EXTRACT(ISODOW FROM submitted_at)::int AS iso_dow,
             COUNT(*) FILTER (
-                WHERE s.submitted_at <= a.due_at
-                  AND s.status != 'LATE'::submission_status_enum
+                WHERE submitted_at <= due_at
+                  AND status != 'LATE'::submission_status_enum
             )::int AS on_time,
             COUNT(*) FILTER (
-                WHERE s.submitted_at > a.due_at
-                   OR s.status = 'LATE'::submission_status_enum
+                WHERE submitted_at > due_at
+                   OR status = 'LATE'::submission_status_enum
             )::int AS late_submission
-        FROM submissions s
-        JOIN assessments a ON a.assessment_id = s.assessment_id
-        JOIN users creator ON creator.user_id = a.user_id
-        WHERE s.user_id = #{userId}
-          AND s.is_deleted = false
-          AND a.is_deleted = false
-          AND creator.academic_year_id = #{academicYearId}
-          AND s.submitted_at >= #{weekStart}
-          AND s.submitted_at <  #{weekEnd}
-        GROUP BY EXTRACT(ISODOW FROM s.submitted_at)
+        FROM my_latest_subs
+        WHERE submitted_at >= #{weekStart}
+          AND submitted_at <  #{weekEnd}
+        GROUP BY EXTRACT(ISODOW FROM submitted_at)
     """)
     List<Map<String, Object>> findStudentWeeklyTrend(@Param("userId") UUID userId,
                                                      @Param("academicYearId") UUID academicYearId,
@@ -537,7 +629,7 @@ public interface DashboardRepository {
      */
     @Select("""
         WITH assigned AS (
-            SELECT a.assessment_id, a.due_at
+            SELECT DISTINCT a.assessment_id, a.due_at
             FROM assessment_assigns aa
             JOIN assessments a ON a.assessment_id = aa.assessment_id AND a.is_deleted = false
             JOIN users creator ON creator.user_id = a.user_id
@@ -545,10 +637,13 @@ public interface DashboardRepository {
               AND aa.classroom_id = (SELECT classroom_id FROM users WHERE user_id = #{userId})
         ),
         my_subs AS (
-            SELECT s.submission_id, s.status, s.submitted_at, a.due_at, s.assessment_id
+            SELECT DISTINCT ON (s.assessment_id)
+                   s.submission_id, s.status, s.submitted_at, a.due_at, s.assessment_id
             FROM submissions s
             JOIN assigned a ON a.assessment_id = s.assessment_id
-            WHERE s.user_id = #{userId} AND s.is_deleted = false
+            WHERE s.user_id = #{userId}
+              AND s.is_deleted = false
+            ORDER BY s.assessment_id, s.submitted_at DESC, s.submission_id DESC
         )
         SELECT
             (SELECT COUNT(*) FROM my_subs
@@ -559,10 +654,8 @@ public interface DashboardRepository {
                WHERE due_at < now()
                  AND NOT EXISTS (SELECT 1 FROM my_subs ms WHERE ms.assessment_id = assigned.assessment_id))::int AS missed_count,
             (SELECT AVG(g.score)
-               FROM submissions s
-               JOIN grades g ON g.submission_id = s.submission_id
-               JOIN assigned a ON a.assessment_id = s.assessment_id
-               WHERE s.user_id = #{userId} AND s.is_deleted = false) AS avg_score
+               FROM my_subs s
+               JOIN grades g ON g.submission_id = s.submission_id) AS avg_score
     """)
     Map<String, Object> findStudentDonut(@Param("userId") UUID userId,
                                          @Param("academicYearId") UUID academicYearId);
@@ -576,12 +669,18 @@ public interface DashboardRepository {
      *   submission_breakdown (int) - student's submitted / assigned this week in that classroom
      */
     @Select("""
-        WITH week_assigned AS (
-            SELECT aa.classroom_id, a.assessment_id, a.due_at
+        WITH student_classroom AS (
+            SELECT classroom_id
+            FROM users
+            WHERE user_id = #{userId}
+        ),
+        week_assigned AS (
+            SELECT DISTINCT aa.classroom_id, a.assessment_id, a.due_at
             FROM assessment_assigns aa
             JOIN assessments a ON a.assessment_id = aa.assessment_id AND a.is_deleted = false
             JOIN users creator ON creator.user_id = a.user_id
             WHERE creator.academic_year_id = #{academicYearId}
+              AND aa.classroom_id = (SELECT classroom_id FROM student_classroom)
               AND a.start_at < #{weekEnd}
               AND a.due_at  >= #{weekStart}
         ),
@@ -589,11 +688,14 @@ public interface DashboardRepository {
             SELECT DISTINCT classroom_id FROM week_assigned
         ),
         my_subs AS (
-            SELECT s.submission_id, s.assessment_id, s.submitted_at, s.status,
+            SELECT DISTINCT ON (wa.classroom_id, s.assessment_id)
+                   s.submission_id, s.assessment_id, s.submitted_at, s.status,
                    wa.classroom_id, wa.due_at
             FROM submissions s
             JOIN week_assigned wa ON wa.assessment_id = s.assessment_id
-            WHERE s.user_id = #{userId} AND s.is_deleted = false
+            WHERE s.user_id = #{userId}
+              AND s.is_deleted = false
+            ORDER BY wa.classroom_id, s.assessment_id, s.submitted_at DESC, s.submission_id DESC
         )
         SELECT
             cl.classroom_id,
@@ -611,7 +713,7 @@ public interface DashboardRepository {
               WHERE wa.classroom_id = cl.classroom_id
             ), 0) AS required_progress,
             COALESCE((
-              SELECT CASE WHEN total = 0 THEN 0 ELSE ROUND(submitted * 100.0 / total)::int END
+              SELECT CASE WHEN total = 0 THEN 0 ELSE LEAST(100, ROUND(submitted * 100.0 / total)::int) END
               FROM (
                 SELECT COUNT(*) AS total,
                        (SELECT COUNT(*) FROM my_subs ms WHERE ms.classroom_id = cl.classroom_id) AS submitted
@@ -639,7 +741,7 @@ public interface DashboardRepository {
             WHERE user_id = #{userId}
         ),
         assigned AS (
-            SELECT a.assessment_id, a.start_at, a.due_at, a.status, a.max_score
+            SELECT DISTINCT a.assessment_id, a.start_at, a.due_at, a.status, a.max_score
             FROM assessment_assigns aa
             JOIN assessments a ON a.assessment_id = aa.assessment_id AND a.is_deleted = false
             JOIN users creator ON creator.user_id = a.user_id
@@ -713,7 +815,7 @@ public interface DashboardRepository {
             WHERE user_id = #{userId}
         ),
         assigned AS (
-            SELECT a.assessment_id, a.title, a.max_score, a.start_at, a.created_at
+            SELECT DISTINCT a.assessment_id, a.title, a.max_score, a.start_at, a.created_at
             FROM assessment_assigns aa
             JOIN assessments a ON a.assessment_id = aa.assessment_id AND a.is_deleted = false
             JOIN users creator ON creator.user_id = a.user_id
@@ -783,7 +885,7 @@ public interface DashboardRepository {
             WHERE user_id = #{userId}
         ),
         assigned AS (
-            SELECT a.assessment_id, a.start_at, a.due_at, COALESCE(a.required_daily_minutes, 0) AS required_daily_minutes
+            SELECT DISTINCT a.assessment_id, a.start_at, a.due_at, COALESCE(a.required_daily_minutes, 0) AS required_daily_minutes
             FROM assessment_assigns aa
             JOIN assessments a ON a.assessment_id = aa.assessment_id AND a.is_deleted = false
             JOIN users creator ON creator.user_id = a.user_id

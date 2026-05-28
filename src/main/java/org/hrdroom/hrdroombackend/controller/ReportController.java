@@ -32,6 +32,7 @@ public class ReportController {
 
     private final ReportService reportService;
 
+    @PreAuthorize("hasAuthority('admin')")
     @GetMapping
     @Operation(summary = "List reports with summary")
     public ApiResponse<ReportListResponse> getReports(
