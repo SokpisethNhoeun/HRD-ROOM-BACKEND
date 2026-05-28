@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
@@ -36,11 +37,32 @@ import java.time.Instant;
 @Slf4j
 public class GlobalException {
 
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse> handleMaxUploadSizeExceededException(
+            MaxUploadSizeExceededException ex,
+            HttpServletRequest request) {
+
+        log.error(ex.getMessage(), ex);
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.<Void>builder()
+                        .message("File size is too large. Maximum allowed size is 50MB")
+                        .payload(null)
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .code("MAX_UPLOAD_SIZE_EXCEEDED")
+                        .isSuccess(false)
+                        .timestamp(Instant.now())
+                        .path(request.getRequestURI())
+                        .build());
+    }
+
     @ExceptionHandler(JsonProcessingException.class)
     public ResponseEntity<ApiResponse<Void>> handleJsonProcessingException(
             JsonProcessingException e,
             HttpServletRequest request
     ) {
+        log.error(e.getMessage(), e);
+
         List<ErrorDetails> errorDetails = new ArrayList<>();
         
         String fieldName = "field";

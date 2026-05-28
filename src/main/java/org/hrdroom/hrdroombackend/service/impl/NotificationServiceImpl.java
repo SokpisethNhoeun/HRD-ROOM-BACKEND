@@ -7,8 +7,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.hrdroom.hrdroombackend.model.entity.Notification;
 import org.hrdroom.hrdroombackend.model.request.NotificationRequest;
 import org.hrdroom.hrdroombackend.model.response.NotificationResponse;
+import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.repository.NotificationRepository;
 import org.hrdroom.hrdroombackend.service.NotificationService;
+import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,10 +24,12 @@ public class NotificationServiceImpl implements NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final KnockAppService knockAppService;
+    private final UserAuthenticated userAuthenticated;
 
     @Override
     @Transactional
     public void createNotification(NotificationRequest request) {
+        UserResponse currentUser = userAuthenticated.getCurrentUser();
         UUID notificationId = UUID.randomUUID();
         
         Notification notification = Notification.builder()
@@ -37,13 +41,13 @@ public class NotificationServiceImpl implements NotificationService {
         
         notificationRepository.insertNotification(notification);
         
-        if (request.getUserIds() != null && !request.getUserIds().isEmpty()) {
-            for (UUID userId : request.getUserIds()) {
+        if (request.getSendToUserIds() != null && !request.getSendToUserIds().isEmpty()) {
+            for (UUID userId : request.getSendToUserIds()) {
                 notificationRepository.insertUserNotification(userId, notificationId);
             }
             
             // Trigger Knock workflow
-            List<RecipientRequest> recipients = request.getUserIds().stream()
+            List<RecipientRequest> recipients = request.getSendToUserIds().stream()
                     .map(id -> RecipientRequest.ofUserRecipient(id.toString()))
                     .collect(Collectors.toList());
             
@@ -52,11 +56,11 @@ public class NotificationServiceImpl implements NotificationService {
             data.put("content", JsonValue.from(request.getContent()));
             data.put("type", JsonValue.from(request.getType()));
 
-            if (request.getSenderId() != null) {
-                data.put("sender_id", JsonValue.from(request.getSenderId().toString()));
+            if (currentUser.getUserId() != null) {
+                data.put("sender_id", JsonValue.from(currentUser.getUserId()));
             }
-            if (request.getSenderName() != null) {
-                data.put("sender_name", JsonValue.from(request.getSenderName()));
+            if (currentUser.getFullName() != null) {
+                data.put("sender_name", JsonValue.from(currentUser.getFullName()));
             }
 
             knockAppService.triggerWorkflow(request.getType().name(), null, recipients, data);

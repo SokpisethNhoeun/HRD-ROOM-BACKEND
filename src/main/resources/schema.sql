@@ -80,7 +80,7 @@ CREATE TABLE users (
                        first_name VARCHAR(60) NOT NULL,
                        last_name VARCHAR(60) NOT NULL,
                        email VARCHAR(255) NOT NULL UNIQUE,
-                       gender gender_enum,
+                       gender gender_enum NOT NULL,
                        dob DATE,
                        address TEXT,
                        profile_image TEXT,
@@ -574,6 +574,7 @@ VALUES
     ('HTML', 'Markup language for creating web page structure'),
     ('CSS', 'Stylesheet language for designing web pages'),
     ('JavaScript', 'Programming language for interactive web development');
+
 ALTER TABLE meeting_participant_sessions
     ADD COLUMN IF NOT EXISTS peer_id VARCHAR(255);
 
