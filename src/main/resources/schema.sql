@@ -80,7 +80,7 @@ CREATE TABLE users (
                        first_name VARCHAR(60) NOT NULL,
                        last_name VARCHAR(60) NOT NULL,
                        email VARCHAR(255) NOT NULL UNIQUE,
-                       gender gender_enum NOT NULL,
+                       gender gender_enum,
                        dob DATE,
                        address TEXT,
                        profile_image TEXT,
@@ -586,3 +586,6 @@ ALTER TABLE calendar_events ADD is_deleted BOOLEAN DEFAULT false;
 ALTER TABLE event_categories ADD is_deleted BOOLEAN DEFAULT false;
 
 ALTER TYPE notification_type_enum add value 'SUBMISSION_RECEIVED';
+
+ALTER TABLE users
+    ALTER COLUMN gender DROP NOT NULL;

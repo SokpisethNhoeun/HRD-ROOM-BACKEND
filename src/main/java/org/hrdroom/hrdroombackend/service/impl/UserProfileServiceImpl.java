@@ -125,6 +125,14 @@ public class UserProfileServiceImpl implements UserProfileService {
             userResponse.setTaughtClassrooms(classroomService.getTaughtClassrooms());
         }
 
+        if(userResponse.getGender() == null){
+            userResponse.setGender("");
+        }
+
+        if(userResponse.getAddress() == null){
+            userResponse.setAddress("");
+        }
+
         return userResponse;
     }
 

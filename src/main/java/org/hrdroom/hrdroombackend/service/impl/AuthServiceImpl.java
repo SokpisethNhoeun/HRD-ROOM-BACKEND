@@ -43,6 +43,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
@@ -94,6 +95,7 @@ public class AuthServiceImpl implements AuthService {
         return loginResponseMapper.toLoginResponse(tokenResponse.getBody());
     }
 
+    @Transactional
     @Override
     public UserResponse register(RegisterRequest request) {
 
@@ -172,7 +174,6 @@ public class AuthServiceImpl implements AuthService {
                     .firstName(newUser.getFirstName())
                     .lastName(newUser.getLastName())
                     .email(newUser.getEmail())
-                    .gender(newUser.getAttributes().get("gender") != null ? UserGender.valueOf(newUser.getAttributes().get("gender").getFirst().toUpperCase()) : request.getGender())
                     .address(newUser.getAttributes().get("userAddress") != null ? newUser.getAttributes().get("userAddress").getFirst() : "")
                     .profileImage(newUser.getAttributes().get("profileImageUrl") != null ? newUser.getAttributes().get("profileImageUrl").getFirst() : "")
                     .isVerified(newUser.isEmailVerified())
@@ -192,7 +193,6 @@ public class AuthServiceImpl implements AuthService {
                     .lastName(newUser.getLastName())
                     .username(newUser.getUsername())
                     .birthdate(newUser.getAttributes().get("birthdate") != null ? LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()) : null)
-                    .gender(newUser.getAttributes().get("gender") != null ? newUser.getAttributes().get("gender").getFirst().toLowerCase() : request.getGender().name().toLowerCase())
                     .email(newUser.getEmail())
                     .isVerified(newUser.isEmailVerified())
                     .address(newUser.getAttributes().get("userAddress") != null ? newUser.getAttributes().get("userAddress").getFirst() : "")
@@ -447,7 +447,6 @@ public class AuthServiceImpl implements AuthService {
         attributes.put("generation", List.of(String.valueOf(generation)));
         attributes.put("activeAcademicYearId", List.of(genUUID.toString()));
         attributes.put("academicYearName", List.of(genName));
-        attributes.put("gender", List.of(request.getGender().name().toLowerCase()));
 
         user.setAttributes(attributes);
 
