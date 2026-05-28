@@ -11,6 +11,7 @@ import org.hrdroom.hrdroombackend.exception.UnAuthorizedAccessException;
 import org.hrdroom.hrdroombackend.mapper.ClassroomMapper;
 import org.hrdroom.hrdroombackend.model.entity.Classroom;
 import org.hrdroom.hrdroombackend.model.response.ClassroomProfileResponse;
+import org.hrdroom.hrdroombackend.model.response.CountStudentByClassroomResponse;
 import org.hrdroom.hrdroombackend.model.response.ExternalApiResponse;
 import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.keycloak.admin.client.Keycloak;
@@ -86,5 +87,21 @@ public class ClassroomServiceImpl implements ClassroomService {
             log.error("Error fetching classroom by id {} from external API: {}", id, e.getMessage());
         }
         return null;
+    }
+
+
+    @Cacheable(value = "studentByclassroom", unless = "#result == null")
+    @Override
+    public List<CountStudentByClassroomResponse> countStudentsByClassroom() {
+
+        String token = adminClient.tokenManager().getAccessToken().getToken();
+
+        ExternalApiResponse<List<CountStudentByClassroomResponse>> classrooms = classroomClient.countStudentsByClassroom("Bearer " + token);
+
+        if(classrooms.getSuccess() && classrooms.getData() != null) {
+            return classrooms.getData();
+        }
+
+        return List.of();
     }
 }
