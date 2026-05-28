@@ -43,7 +43,6 @@ import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -60,7 +59,7 @@ public class ReportServiceImpl implements ReportService {
 
     private static final int TOP_PERFORMERS_LIMIT = 5;
     private static final int AT_RISK_LIMIT = 3;
-    private static final int AT_RISK_THRESHOLD = 60;
+    private static final int AT_RISK_THRESHOLD = 49;
     private static final DateTimeFormatter PERIOD_FORMATTER =
             DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH);
 
@@ -254,7 +253,8 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportSummaryResponse getMyReportsSummary() {
-        return reportRepository.findSummary();
+        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        return reportRepository.findSummaryByUserId(userId);
     }
 
     @Override
@@ -405,27 +405,28 @@ public class ReportServiceImpl implements ReportService {
                 .filter(row -> rosterIds.contains(row.getUserId()))
                 .toList();
 
-        int totalSubmitted = scores.size();
-        int late = (int) scores.stream().filter(r -> r.getStatus() == SubmissionStatus.LATE).count();
+        Map<UUID, StudentScoreRow> latestByStudent = latestRowsByStudent(scores);
+        List<StudentScoreRow> countedScores = new ArrayList<>(latestByStudent.values());
+
+        int totalSubmitted = latestByStudent.size();
+        int late = (int) countedScores.stream().filter(r -> r.getStatus() == SubmissionStatus.LATE).count();
         int onTime = totalSubmitted - late;
         int missing = Math.max(0, totalStudents - totalSubmitted);
 
-        double averageScore = scores.stream()
+        double averageScore = countedScores.stream()
                 .filter(r -> r.getScore() != null)
                 .mapToDouble(r -> r.getScore().doubleValue())
                 .average().orElse(0.0);
-        int submissionRate = totalStudents == 0 ? 0 : (int) Math.round(100.0 * totalSubmitted / totalStudents);
+        int submissionRate = percentage(totalSubmitted, totalStudents);
 
         Map<UUID, Double> studentScores = new LinkedHashMap<>();
-        Set<UUID> submitterIds = new HashSet<>();
-        for (StudentScoreRow row : scores) {
-            submitterIds.add(row.getUserId());
+        for (StudentScoreRow row : countedScores) {
             if (row.getScore() != null) {
                 studentScores.put(row.getUserId(), row.getScore().doubleValue());
             }
         }
         Set<UUID> missingIds = new LinkedHashSet<>(rosterIds);
-        missingIds.removeAll(submitterIds);
+        missingIds.removeAll(latestByStudent.keySet());
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalStudents", totalStudents);
@@ -517,7 +518,7 @@ public class ReportServiceImpl implements ReportService {
         List<Map<String, Object>> submissionBreakdownDataMulti = new ArrayList<>();
 
         Map<UUID, List<Double>> studentScoresAggregate = new LinkedHashMap<>();
-        Set<UUID> submitterIdsAggregate = new HashSet<>();
+        Set<UUID> submitterIdsAggregate = new LinkedHashSet<>();
         Map<UUID, UserResponse> singleClassRoster = new HashMap<>();
 
         for (UUID classroomId : classroomIds) {
@@ -537,8 +538,11 @@ public class ReportServiceImpl implements ReportService {
                 classScores.addAll(rows);
             }
 
-            int submitted = classScores.size();
-            int late = (int) classScores.stream().filter(r -> r.getStatus() == SubmissionStatus.LATE).count();
+            Map<UUID, StudentScoreRow> latestByStudent = latestRowsByStudent(classScores);
+            List<StudentScoreRow> countedScores = new ArrayList<>(latestByStudent.values());
+
+            int submitted = latestByStudent.size();
+            int late = (int) countedScores.stream().filter(r -> r.getStatus() == SubmissionStatus.LATE).count();
             int onTime = submitted - late;
             int missing = Math.max(0, totalStudents - submitted);
 
@@ -548,11 +552,11 @@ public class ReportServiceImpl implements ReportService {
                     .sum();
             long scoreCount = classScores.stream().filter(r -> r.getScore() != null).count();
             int avgScore = scoreCount == 0 ? 0 : (int) Math.round(scoreSum / scoreCount);
-            int submissionRate = totalStudents == 0 ? 0 : (int) Math.round(100.0 * submitted / totalStudents);
+            int submissionRate = percentage(submitted, totalStudents);
 
             if (singleClass) {
+                submitterIdsAggregate.addAll(latestByStudent.keySet());
                 for (StudentScoreRow row : classScores) {
-                    submitterIdsAggregate.add(row.getUserId());
                     if (row.getScore() != null) {
                         studentScoresAggregate
                                 .computeIfAbsent(row.getUserId(), k -> new ArrayList<>())
@@ -595,9 +599,9 @@ public class ReportServiceImpl implements ReportService {
             cc.put("submissionRate", submissionRate);
             classComparisonData.add(cc);
 
-            int sbOnTime = submitted == 0 ? 0 : (int) Math.round(100.0 * onTime / submitted);
-            int sbLate = submitted == 0 ? 0 : (int) Math.round(100.0 * late / submitted);
-            int sbMissing = totalStudents == 0 ? 0 : (int) Math.round(100.0 * missing / totalStudents);
+            int sbOnTime = percentage(onTime, submitted);
+            int sbLate = percentage(late, submitted);
+            int sbMissing = percentage(missing, totalStudents);
 
             Map<String, Object> sbMulti = new LinkedHashMap<>();
             sbMulti.put("classroomId", classroomId);
@@ -628,8 +632,7 @@ public class ReportServiceImpl implements ReportService {
             Map<String, Object> summary = new LinkedHashMap<>();
             summary.put("totalStudents", overallTotalStudents);
             summary.put("totalSubmitted", overallSubmissions);
-            summary.put("totalSubmissionRate", overallTotalStudents == 0 ? 0
-                    : (int) Math.round(100.0 * overallSubmissions / overallTotalStudents));
+            summary.put("totalSubmissionRate", percentage(overallSubmissions, overallTotalStudents));
             summary.put("averageScore", overallScoreCount == 0 ? 0
                     : (int) Math.round(overallScoreSum / overallScoreCount));
             summary.put("onTime", overallOnTime);
@@ -646,7 +649,7 @@ public class ReportServiceImpl implements ReportService {
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalStudents", overallTotalStudents);
         summary.put("totalSubmissions", overallSubmissions);
-        summary.put("submissionRate", overallTotalStudents == 0 ? 0 : (int) Math.round(100.0 * overallSubmissions / overallTotalStudents));
+        summary.put("submissionRate", percentage(overallSubmissions, overallTotalStudents));
         summary.put("averageScore", overallScoreCount == 0 ? 0 : (int) Math.round(overallScoreSum / overallScoreCount));
         summary.put("onTime", overallOnTime);
         summary.put("late", overallLate);
@@ -693,6 +696,41 @@ public class ReportServiceImpl implements ReportService {
     }
 
     // ---- analytics helpers ----
+
+    private Map<UUID, StudentScoreRow> latestRowsByStudent(Collection<StudentScoreRow> rows) {
+        Map<UUID, StudentScoreRow> latest = new LinkedHashMap<>();
+        if (rows == null) return latest;
+        for (StudentScoreRow row : rows) {
+            if (row == null || row.getUserId() == null) continue;
+            StudentScoreRow current = latest.get(row.getUserId());
+            if (isLaterSubmission(row, current)) {
+                latest.put(row.getUserId(), row);
+            }
+        }
+        return latest;
+    }
+
+    private boolean isLaterSubmission(StudentScoreRow candidate, StudentScoreRow current) {
+        if (current == null) return true;
+        Instant candidateSubmittedAt = candidate.getSubmittedAt();
+        Instant currentSubmittedAt = current.getSubmittedAt();
+        if (candidateSubmittedAt != null && currentSubmittedAt == null) return true;
+        if (candidateSubmittedAt == null && currentSubmittedAt != null) return false;
+        if (candidateSubmittedAt != null) {
+            int compared = candidateSubmittedAt.compareTo(currentSubmittedAt);
+            if (compared != 0) return compared > 0;
+        }
+        if (candidate.getSubmissionId() == null || current.getSubmissionId() == null) {
+            return candidate.getSubmissionId() != null;
+        }
+        return candidate.getSubmissionId().compareTo(current.getSubmissionId()) > 0;
+    }
+
+    private int percentage(int numerator, int denominator) {
+        if (denominator <= 0) return 0;
+        int value = (int) Math.round(100.0 * numerator / denominator);
+        return Math.max(0, Math.min(100, value));
+    }
 
     private Map<String, Object> buildPeriod(LocalDate startDate, LocalDate endDate) {
         Map<String, Object> period = new LinkedHashMap<>();
@@ -751,7 +789,7 @@ public class ReportServiceImpl implements ReportService {
                                                                 Map<UUID, UserResponse> rosterById) {
         List<Map<String, Object>> result = new ArrayList<>();
         studentScores.entrySet().stream()
-                .filter(e -> e.getValue() < AT_RISK_THRESHOLD)
+                .filter(e -> e.getValue() <= AT_RISK_THRESHOLD)
                 .sorted(Map.Entry.comparingByValue())
                 .limit(AT_RISK_LIMIT)
                 .forEach(e -> {

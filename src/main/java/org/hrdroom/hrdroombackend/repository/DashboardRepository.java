@@ -22,7 +22,7 @@ public interface DashboardRepository {
      *   expected_count      - Σ students-per-assigned-classroom over those assessments
      *   submitted_count     - submissions made against those assessments
      *   late_count          - submissions where submitted_at > due_at OR status = LATE
-     *   at_risk_count       - students whose AVG(grades.score) on those assessments < 60
+     *   at_risk_count       - students whose AVG(grades.score) on those assessments <= 49
      */
     @Select("""
         WITH ay_assessments AS (
@@ -58,7 +58,7 @@ public interface DashboardRepository {
                 JOIN grades g ON g.submission_id = s.submission_id
                 WHERE s.is_deleted = false
                 GROUP BY s.user_id
-                HAVING AVG(g.score) < 60
+                HAVING AVG(g.score) <= 49
             ) ar
         )
         SELECT
@@ -76,7 +76,7 @@ public interface DashboardRepository {
      *   total_tasks    - all non-deleted assessments created by the teacher
      *   total_classes  - distinct classrooms assigned to those assessments
      *   active_tasks   - IN_PROGRESS assessments created by the teacher
-     *   at_risk_count  - students whose average graded score on teacher assessments is below 60
+     *   at_risk_count  - students whose average graded score on teacher assessments is <= 49
      */
     @Select("""
         WITH teacher_assessments AS (
@@ -102,7 +102,7 @@ public interface DashboardRepository {
                         AND aa.classroom_id = u.classroom_id
                   )
                 GROUP BY s.user_id
-                HAVING AVG(g.score) < 60
+                HAVING AVG(g.score) <= 49
             ) ar
         )
         SELECT
@@ -193,7 +193,7 @@ public interface DashboardRepository {
      *   high_gpa_students  - students whose AVG(grades.score) on AY assessments >= 85
      *   on_time_students   - distinct students with at least one on-time submission
      *   late_students      - distinct students with at least one late submission
-     *   at_risk_students   - students whose AVG(grades.score) on AY assessments < 70
+     *   at_risk_students   - students whose AVG(grades.score) on AY assessments <= 49
      */
     @Select("""
         WITH ay_assessments AS (
@@ -230,7 +230,7 @@ public interface DashboardRepository {
             (SELECT COUNT(*) FROM student_avg  WHERE avg_score >= 85)::int AS high_gpa_students,
             (SELECT COUNT(*) FROM student_subs WHERE on_time_subs > 0)::int AS on_time_students,
             (SELECT COUNT(*) FROM student_subs WHERE late_subs > 0)::int    AS late_students,
-            (SELECT COUNT(*) FROM student_avg  WHERE avg_score < 70)::int   AS at_risk_students
+            (SELECT COUNT(*) FROM student_avg  WHERE avg_score <= 49)::int  AS at_risk_students
     """)
     Map<String, Object> findTeacherSuggestionStats(@Param("teacherId") UUID teacherId);
 
@@ -363,7 +363,7 @@ public interface DashboardRepository {
                                                              @Param("limit") int limit);
 
     /**
-     * Top N at-risk students in the academic year (avg score on AY assessments < 60).
+     * Top N at-risk students in the academic year (avg score on AY assessments <= 49).
      * Pool: students enrolled in a classroom that received at least one AY assessment.
      * Keys per row:
      *   student_id, student_name, email, profile_image, classroom_id,
@@ -418,7 +418,7 @@ public interface DashboardRepository {
                   WHERE aa.classroom_id = u.classroom_id
               )
             GROUP BY u.user_id, u.first_name, u.last_name, u.email, u.profile_image, u.classroom_id
-            HAVING AVG(g.score) < 60
+            HAVING AVG(g.score) <= 49
         )
         SELECT
             ss.student_id,

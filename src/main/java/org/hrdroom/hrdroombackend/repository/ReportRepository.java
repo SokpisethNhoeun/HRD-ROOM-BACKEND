@@ -4,8 +4,6 @@ import org.apache.ibatis.annotations.*;
 import org.hrdroom.hrdroombackend.model.entity.Report;
 import org.hrdroom.hrdroombackend.model.enumeration.ReportType;
 import org.hrdroom.hrdroombackend.model.response.ReportSummaryResponse;
-import org.springframework.security.core.parameters.P;
-
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -87,6 +85,18 @@ public interface ReportRepository {
         WHERE is_deleted = false
     """)
     ReportSummaryResponse findSummary();
+
+    @Select("""
+        SELECT
+            COUNT(*) AS totalReports,
+            COUNT(*) FILTER (WHERE report_type = 'ASSESSMENT') AS taskBasedReports,
+            COUNT(*) FILTER (WHERE report_type = 'CLASS') AS classBasedReports,
+            MAX(generated_at) AS lastGenerated
+        FROM reports
+        WHERE is_deleted = false
+          AND user_id = #{userId}
+    """)
+    ReportSummaryResponse findSummaryByUserId(@Param("userId") UUID userId);
 
     @Update("UPDATE reports SET title = #{title} WHERE report_id = #{reportId} AND is_deleted = false")
     void updateTitle(@Param("reportId") UUID reportId, @Param("title") String title);

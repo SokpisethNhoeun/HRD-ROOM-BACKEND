@@ -52,7 +52,7 @@ import java.util.UUID;
 @Slf4j
 public class DashboardServiceImpl implements DashboardService {
 
-    private static final int AT_RISK_THRESHOLD = 60;
+    private static final int AT_RISK_THRESHOLD = 49;
     private static final int RECENT_TASKS_LIMIT = 4;
     private static final int CURRENT_TASKS_LIMIT = 2;
     private static final int AT_RISK_STUDENTS_LIMIT = 3;
@@ -296,7 +296,7 @@ public class DashboardServiceImpl implements DashboardService {
             int avg = asInt(r, "average_score");
             UUID classroomId = asUuid(r, "classroom_id");
             ClassroomMeta meta = resolveClassroom(classroomId);
-            String status = avg < AT_RISK_THRESHOLD ? "AT_RISK" : "ON_TRACK";
+            String status = avg <= AT_RISK_THRESHOLD ? "AT_RISK" : "ON_TRACK";
             out.add(new StudentProgressResponse(
                     asUuid(r, "student_id"),
                     asString(r, "student_name"),
