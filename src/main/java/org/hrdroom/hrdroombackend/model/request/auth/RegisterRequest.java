@@ -40,10 +40,8 @@ public class RegisterRequest {
     @Pattern(regexp = ValidationUtils.Regex.STRONG_PASSWORD,
             message = "Password" + ValidationUtils.Messages.STRONG_PASSWORD)
     private String password;
+
     @NotBlank(message = "email" + ValidationUtils.Messages.IS_REQUIRED)
     @Email(message = "email" + ValidationUtils.Messages.FORMAT_IS_INVALID)
     private String email;
-
-    @NotNull(message = "gender" + ValidationUtils.Messages.IS_REQUIRED)
-    private UserGender gender;
 }
