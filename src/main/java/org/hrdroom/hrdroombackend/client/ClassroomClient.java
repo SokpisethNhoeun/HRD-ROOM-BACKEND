@@ -1,6 +1,7 @@
 package org.hrdroom.hrdroombackend.client;
 
 import org.hrdroom.hrdroombackend.model.entity.Classroom;
+import org.hrdroom.hrdroombackend.model.response.CountStudentByClassroomResponse;
 import org.hrdroom.hrdroombackend.model.response.ExternalApiResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -34,5 +35,15 @@ public interface ClassroomClient {
     ExternalApiResponse<List<UserResponse>> getStudentsByClassroom(
             @PathVariable("classroomId") UUID classroomId,
             @RequestHeader("Authorization") String bearerToken
+    );
+
+    @GetMapping("/classrooms/student-counts")
+    ExternalApiResponse<List<CountStudentByClassroomResponse>> countStudentsByClassroom(
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String bearerToken
+    );
+
+    @GetMapping("/classrooms/my-classrooms")
+    ExternalApiResponse<Map<String, Object>> getTaughtClassrooms(
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String bearerToken
     );
 }
