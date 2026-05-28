@@ -6,7 +6,6 @@ import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.mapper.GradeMapper;
 import org.hrdroom.hrdroombackend.mapper.SubmissionMapper;
-import org.hrdroom.hrdroombackend.mapper.UserMapper;
 import org.hrdroom.hrdroombackend.model.entity.*;
 import org.hrdroom.hrdroombackend.model.enumeration.*;
 import org.hrdroom.hrdroombackend.model.request.GradeRequest;
@@ -42,8 +41,8 @@ public class SubmissionServiceImpl implements SubmissionService {
     private final GradeMapper gradeMapper;
     private final S3Utils s3Utils;
     private final UserAuthenticated userAuthenticated;
-    private final UserMapper userMapper;
     private final NotificationService notificationService;
+    private final AssessmentAssignRepository assessmentAssignRepository;
 
     @Transactional
     @Override
@@ -53,11 +52,19 @@ public class SubmissionServiceImpl implements SubmissionService {
             throw new BadRequestException("Submission must have link or file.");
         }
 
-        UserResponse user = userAuthenticated.getCurrentUser();
+        UserResponse user = requireCurrentStudent();
         Assessment assessment = assessmentRepository.findById(submissionRequest.getAssessmentId());
 
         if(assessment == null || assessment.getIsDeleted()){
             throw new ResourceNotFoundException("Assessment not found with id: " + submissionRequest.getAssessmentId());
+        }
+
+        User currentStudent = userRepository.findUserById(user.getUserId());
+        if (currentStudent == null
+                || currentStudent.getClassroomId() == null
+                || !assessmentAssignRepository.existsByClassroomIdAndAssessmentId(
+                currentStudent.getClassroomId(), assessment.getAssessmentId())) {
+            throw new ForbiddenAccessException("You can only submit assessments assigned to your classroom.");
         }
 
         if(assessment.getStatus().equals(AssessmentStatus.CLOSED)){
@@ -80,7 +87,7 @@ public class SubmissionServiceImpl implements SubmissionService {
             submission.setStatus(SubmissionStatus.RESUBMITTED);
         }
 
-        submission.setUser(userMapper.toUser(user));
+        submission.setUser(currentStudent);
         submission.setSubmittedAt(Instant.now());
         submission.setUpdatedAt(Instant.now());
         submission.setAssessment(assessment);
@@ -135,7 +142,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         // Notify teacher
         notificationService.createNotification(NotificationRequest.builder()
                 .title("New Submission")
-                .content("Student " + user.getFullName() + " has submitted work for \"" + assessment.getTitle() + "\".")
+                .content("Student " + currentStudent.getFullName() + " has submitted work for \"" + assessment.getTitle() + "\".")
                 .type(NotificationType.SUBMISSION_RECEIVED)
                 .sendToUserIds(List.of(assessment.getUserId()))
                 .build());
@@ -177,11 +184,21 @@ public class SubmissionServiceImpl implements SubmissionService {
             throw new ResourceNotFoundException("Submission not found with id: " + submissionId);
         }
 
+        validateSubmissionAccess(submission);
+
         return mapToResponse(submission);
     }
 
     @Override
     public List<SubmissionResponse> getSubmissionByAssessmentId(UUID assessmentId) {
+        UserResponse currentUser = requireCurrentTeacher();
+        Assessment assessment = assessmentRepository.findById(assessmentId);
+        if (assessment == null) {
+            throw new ResourceNotFoundException("Assessment not found with id: " + assessmentId);
+        }
+        if (!assessment.getUserId().equals(currentUser.getUserId())) {
+            throw new ForbiddenAccessException("You can only view submissions for assessments you created.");
+        }
 
         List<Submission> submissions = submissionRepository.findByAssessmentId(assessmentId);
 
@@ -195,7 +212,7 @@ public class SubmissionServiceImpl implements SubmissionService {
     @Override
     public List<SubmissionResponse> getMySubmissionByAssessmentId(UUID assessmentId) {
 
-        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        UUID userId = requireCurrentStudent().getUserId();
         List<Submission> submissions = submissionRepository.findCurrentUserByAssessmentId(userId,assessmentId);
 
         if(submissions.isEmpty()){
@@ -207,8 +224,9 @@ public class SubmissionServiceImpl implements SubmissionService {
 
     @Override
     public List<SubmissionResponse> getAllSubmissions(Integer page, Integer size) {
+        UserResponse currentUser = requireCurrentTeacher();
         int offset = (page - 1) * size;
-        List<Submission> submissions = submissionRepository.findAll(offset, size);
+        List<Submission> submissions = submissionRepository.findAllByTeacherId(currentUser.getUserId(), offset, size);
         return submissions.stream().map(this::mapToResponse).toList();
     }
 
@@ -219,6 +237,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         if (submission == null) {
             throw new ResourceNotFoundException("Submission not found with id: " + id);
         }
+        validateStudentOwnsSubmission(submission);
         submissionRepository.softDelete(id);
     }
 
@@ -229,6 +248,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         if (submission == null) {
             throw new ResourceNotFoundException("Submission not found with id: " + id);
         }
+        validateStudentOwnsSubmission(submission);
         
         submission.setStudentNotes(submissionRequest.getStudentNotes());
         submissionRepository.update(submission);
@@ -241,6 +261,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         if (submission == null) {
             throw new ResourceNotFoundException("Submission not found with id: " + id);
         }
+        validateSubmissionAccess(submission);
         submissionRepository.updateStatus(id, status.name());
     }
 
@@ -290,5 +311,47 @@ public class SubmissionServiceImpl implements SubmissionService {
                 .type(NotificationType.SUBMISSION_GRADED)
                 .sendToUserIds(List.of(submission.getUser().getUserId()))
                 .build());
+    }
+
+    private UserResponse requireCurrentStudent() {
+        UserResponse currentUser = userAuthenticated.getCurrentUser();
+        if (!UserRole.STUDENT.getValue().equalsIgnoreCase(currentUser.getRole())) {
+            throw new ForbiddenAccessException("Only students can submit work.");
+        }
+        return currentUser;
+    }
+
+    private UserResponse requireCurrentTeacher() {
+        UserResponse currentUser = userAuthenticated.getCurrentUser();
+        if (!UserRole.TEACHER.getValue().equalsIgnoreCase(currentUser.getRole())) {
+            throw new ForbiddenAccessException("Only teachers can access this submission data.");
+        }
+        return currentUser;
+    }
+
+    private void validateSubmissionAccess(Submission submission) {
+        UserResponse currentUser = userAuthenticated.getCurrentUser();
+        if (UserRole.STUDENT.getValue().equalsIgnoreCase(currentUser.getRole())) {
+            validateStudentOwnsSubmission(submission, currentUser);
+            return;
+        }
+        if (UserRole.TEACHER.getValue().equalsIgnoreCase(currentUser.getRole())) {
+            Assessment assessment = submission.getAssessment();
+            if (assessment == null || !assessment.getUserId().equals(currentUser.getUserId())) {
+                throw new ForbiddenAccessException("You can only access submissions for assessments you created.");
+            }
+            return;
+        }
+        throw new ForbiddenAccessException("You are not allowed to access this submission.");
+    }
+
+    private void validateStudentOwnsSubmission(Submission submission) {
+        validateStudentOwnsSubmission(submission, requireCurrentStudent());
+    }
+
+    private void validateStudentOwnsSubmission(Submission submission, UserResponse currentUser) {
+        if (submission.getUser() == null || !currentUser.getUserId().equals(submission.getUser().getUserId())) {
+            throw new ForbiddenAccessException("You can only access your own submission.");
+        }
     }
 }

@@ -44,7 +44,7 @@ public class SubmissionController {
     private final Validator validator;
 
     @Operation(summary = "Submit a new submission")
-    @PreAuthorize("hasAnyAuthority('student')")
+    @PreAuthorize("hasAuthority('student')")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<SubmissionResponse>> createNewSubmission(
             @Parameter(schema = @Schema(implementation = SubmissionRequest.class))

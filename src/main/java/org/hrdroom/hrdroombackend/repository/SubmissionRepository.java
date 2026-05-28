@@ -23,16 +23,23 @@ public interface SubmissionRepository {
     Submission save(Submission submission);
 
     @ResultMap("submissionMapper")
-    @Select("SELECT * FROM submissions WHERE submission_id = #{submissionId}")
+    @Select("SELECT * FROM submissions WHERE submission_id = #{submissionId} AND is_deleted = false")
     Submission findById(UUID submissionId);
 
     @ResultMap("submissionMapper")
-    @Select("SELECT * FROM submissions WHERE assessment_id = #{assessmentId}")
+    @Select("SELECT * FROM submissions WHERE assessment_id = #{assessmentId} AND is_deleted = false")
     List<Submission> findByAssessmentId(UUID assessmentId);
 
     @ResultMap("submissionMapper")
-    @Select("SELECT * FROM submissions WHERE assessment_id = #{assessmentId} AND user_id = #{userId}")
-    List<Submission> findCurrentUserByAssessmentId(UUID userId, UUID assessmentId);
+    @Select("""
+        SELECT *
+        FROM submissions
+        WHERE assessment_id = #{assessmentId}
+          AND user_id = #{userId}
+          AND is_deleted = false
+    """)
+    List<Submission> findCurrentUserByAssessmentId(@Param("userId") UUID userId,
+                                                   @Param("assessmentId") UUID assessmentId);
 
     @Results(id = "studentScoreRowMap", value = {
             @Result(property = "userId", column = "user_id"),
@@ -78,7 +85,22 @@ public interface SubmissionRepository {
 
     @ResultMap("submissionMapper")
     @Select("SELECT * FROM submissions WHERE is_deleted = false ORDER BY submitted_at DESC OFFSET #{offset} LIMIT #{size}")
-    List<Submission> findAll(Integer offset, Integer size);
+    List<Submission> findAll(@Param("offset") Integer offset, @Param("size") Integer size);
+
+    @ResultMap("submissionMapper")
+    @Select("""
+        SELECT s.*
+        FROM submissions s
+        JOIN assessments a ON a.assessment_id = s.assessment_id
+        WHERE s.is_deleted = false
+          AND a.is_deleted = false
+          AND a.user_id = #{teacherId}
+        ORDER BY s.submitted_at DESC
+        OFFSET #{offset} LIMIT #{size}
+    """)
+    List<Submission> findAllByTeacherId(@Param("teacherId") UUID teacherId,
+                                        @Param("offset") Integer offset,
+                                        @Param("size") Integer size);
 
     @Update("UPDATE submissions SET status = #{status}::submission_status_enum, updated_at = CURRENT_TIMESTAMP WHERE submission_id = #{submissionId}")
     void updateStatus(UUID submissionId, String status);
