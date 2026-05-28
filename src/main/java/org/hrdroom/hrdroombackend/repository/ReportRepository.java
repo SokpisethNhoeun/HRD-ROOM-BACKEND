@@ -98,21 +98,24 @@ public interface ReportRepository {
     """)
     ReportSummaryResponse findSummaryByUserId(@Param("userId") UUID userId);
 
-    @Update("UPDATE reports SET title = #{title} WHERE report_id = #{reportId} AND is_deleted = false")
-    void updateTitle(@Param("reportId") UUID reportId, @Param("title") String title);
+    @Update("UPDATE reports SET title = #{title} WHERE report_id = #{reportId} AND user_id = #{userId} AND is_deleted = false")
+    void updateTitle(@Param("reportId") UUID reportId, @Param("title") String title, @Param("userId") UUID userId);
 
     @Update("""
         UPDATE reports
         SET report_data = #{reportData}::jsonb,
             generated_at = #{generatedAt}
-        WHERE report_id = #{reportId} AND is_deleted = false
+        WHERE report_id = #{reportId}
+          AND user_id = #{userId}
+          AND is_deleted = false
     """)
     void updateReportData(@Param("reportId") UUID reportId,
                           @Param("reportData") String reportData,
-                          @Param("generatedAt") Instant generatedAt);
+                          @Param("generatedAt") Instant generatedAt,
+                          @Param("userId") UUID userId);
 
-    @Update("UPDATE reports SET is_deleted = true WHERE report_id = #{reportId}")
-    void softDelete(UUID reportId);
+    @Update("UPDATE reports SET is_deleted = true WHERE report_id = #{reportId} AND user_id = #{userId} AND is_deleted = false")
+    void softDelete(@Param("reportId") UUID reportId, @Param("userId") UUID userId);
 
     @ResultMap("reportMap")
     @Select("""

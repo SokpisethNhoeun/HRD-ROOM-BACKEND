@@ -29,12 +29,21 @@ public interface UserRepository {
             @Result(property = "keycloakUserId", column = "keycloak_user_id"),
             @Result(property = "firstName", column = "first_name"),
             @Result(property = "lastName", column = "last_name"),
+            @Result(property = "email", column = "email"),
+            @Result(property = "gender", column = "gender"),
+            @Result(property = "birthdate", column = "dob"),
+            @Result(property = "profileImage", column = "profile_image"),
             @Result(property = "classroomId", column = "classroom_id")
     })
     @Select("""
-    SELECT user_id, keycloak_user_id, username, first_name, last_name, email, classroom_id
-    FROM users
-    WHERE classroom_id = #{classroomId} AND is_deleted = false
+    SELECT u.user_id, u.keycloak_user_id, u.username, u.first_name, u.last_name,
+           u.email, u.gender, u.dob, u.profile_image, u.classroom_id
+    FROM users u
+    JOIN roles r ON r.role_id = u.role_id
+    WHERE u.classroom_id = #{classroomId}
+      AND u.is_deleted = false
+      AND lower(r.role_name) = 'student'
+    ORDER BY u.first_name, u.last_name, u.user_id
     """)
     List<User> findStudentsByClassroomId(UUID classroomId);
 

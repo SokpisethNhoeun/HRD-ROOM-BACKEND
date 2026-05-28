@@ -192,8 +192,8 @@ public class DashboardServiceImpl implements DashboardService {
         int late       = asInt(row, "late_count");
         int atRisk     = asInt(row, "at_risk_count");
 
-        int totalSubmissionRate = expected == 0 ? 0 : Math.round(submitted * 100f / expected);
-        int lateSubmissionRate  = submitted == 0 ? 0 : Math.round(late * 100f / submitted);
+        int totalSubmissionRate = percentageInt(submitted, expected);
+        int lateSubmissionRate  = percentageInt(late, submitted);
 
         return new TeacherSummaryResponse(totalTasks, totalSubmissionRate, lateSubmissionRate, atRisk);
     }
@@ -423,7 +423,7 @@ public class DashboardServiceImpl implements DashboardService {
         int activeNow = asInt(row, "active_now");
         int submitted = asInt(row, "submitted_count");
         int onTime = asInt(row, "on_time_count");
-        int completionRate = totalTasks == 0 ? 0 : Math.round(submitted * 100f / totalTasks);
+        int completionRate = percentageInt(submitted, totalTasks);
 
         return new StudentDashboardResponse.Summary(
                 new StudentDashboardResponse.TaskAssigned(totalTasks, activeNow),
@@ -667,7 +667,8 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     private static double rate(int value, int total) {
-        return total == 0 ? 0.0 : roundToTwo(value * 100.0 / total);
+        if (total == 0) return 0.0;
+        return roundToTwo(Math.max(0.0, Math.min(100.0, value * 100.0 / total)));
     }
 
     private static String changeDirection(double delta) {
@@ -699,7 +700,13 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     private static Double percentage(int count, int total) {
-        return total == 0 ? 0.0 : roundToTwo(count * 100.0 / total);
+        if (total == 0) return 0.0;
+        return roundToTwo(Math.max(0.0, Math.min(100.0, count * 100.0 / total)));
+    }
+
+    private static int percentageInt(int count, int total) {
+        if (total == 0) return 0;
+        return Math.max(0, Math.min(100, Math.round(count * 100f / total)));
     }
 
     private static Double roundToTwo(double value) {
