@@ -41,4 +41,9 @@ public interface ClassroomClient {
     ExternalApiResponse<List<CountStudentByClassroomResponse>> countStudentsByClassroom(
             @RequestHeader(HttpHeaders.AUTHORIZATION) String bearerToken
     );
+
+    @GetMapping("/classrooms/my-classrooms")
+    ExternalApiResponse<Map<String, Object>> getTaughtClassrooms(
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String bearerToken
+    );
 }

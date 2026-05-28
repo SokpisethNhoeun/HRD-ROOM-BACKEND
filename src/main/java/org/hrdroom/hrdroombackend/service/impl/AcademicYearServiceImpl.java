@@ -11,6 +11,7 @@ import org.keycloak.admin.client.Keycloak;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -53,8 +54,32 @@ public class AcademicYearServiceImpl implements AcademicYearService {
         return null;
     }
 
-    public AcademicYear fallbackGetActiveAcademicYear(Throwable throwable) {
-        log.error("Fallback for getActiveAcademicYear triggered due to: {}", throwable.getMessage());
-        return redisCacheUtils.get(CACHE_KEY, AcademicYear.class);
+    @Override
+    public AcademicYear getAcademicYearId(UUID classroomId) {
+
+        AcademicYear cachedData = redisCacheUtils.get(CACHE_KEY, AcademicYear.class);
+
+        if (cachedData != null) {
+            return cachedData;
+        }
+
+        try {
+
+            String token = adminClient.tokenManager().getAccessTokenString();
+
+            ExternalApiResponse<AcademicYear> response = academicYearClient.getAcademicYearById("Bearer " + token, classroomId);
+
+            if (response != null && response.getSuccess() && response.getData() != null) {
+                AcademicYear academicYear = response.getData();
+                redisCacheUtils.save(CACHE_KEY, academicYear, CACHE_DURATION);
+                return academicYear;
+            }
+        } catch (Exception e) {
+            log.error("Error fetching active academic year from external API: {}", e.getMessage());
+            throw new RuntimeException(e);
+        }
+
+        log.error("Failed to fetch active academic year from external API");
+        return null;
     }
 }

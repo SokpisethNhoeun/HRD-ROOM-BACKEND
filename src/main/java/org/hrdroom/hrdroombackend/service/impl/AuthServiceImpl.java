@@ -419,8 +419,8 @@ public class AuthServiceImpl implements AuthService {
         user.setEmail(request.getEmail());
         user.setUsername(UsernameGeneratorUtil.generateUsername(request.getFirstName(), request.getLastName()));
         user.setEmailVerified(false);
-        user.setFirstName(request.getFirstName());
-        user.setLastName(request.getLastName());
+        user.setFirstName(request.getFirstName().trim());
+        user.setLastName(request.getLastName().trim());
         user.setEnabled(true);
 
         CredentialRepresentation userPassword = new CredentialRepresentation();
