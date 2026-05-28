@@ -19,14 +19,17 @@ import java.util.UUID;
 public interface UserActivityLogRepository {
 
     @Select("""
-        SELECT user_activity_log_id,
-               action_type::text AS action_type,
-               metadata::text    AS metadata,
-               created_at,
-               user_id
-        FROM user_activity_logs
-        WHERE user_id = #{userId}
-        ORDER BY created_at DESC
+        SELECT ual.user_activity_log_id,
+               ual.action_type::text AS action_type,
+               ual.metadata::text    AS metadata,
+               ual.created_at,
+               ual.user_id
+        FROM user_activity_logs ual
+        JOIN users u ON u.user_id = ual.user_id
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE ual.user_id = #{userId}
+          AND lower(r.role_name) = 'student'
+        ORDER BY ual.created_at DESC
         LIMIT #{limit}
     """)
     @Results({
@@ -58,28 +61,34 @@ public interface UserActivityLogRepository {
             @Result(property = "userId",           column = "user_id")
     })
     @Select("""
-        SELECT user_activity_log_id,
-               action_type::text AS action_type,
-               metadata::text    AS metadata,
-               created_at,
-               user_id
-        FROM user_activity_logs
-        WHERE user_activity_log_id = #{id}
+        SELECT ual.user_activity_log_id,
+               ual.action_type::text AS action_type,
+               ual.metadata::text    AS metadata,
+               ual.created_at,
+               ual.user_id
+        FROM user_activity_logs ual
+        JOIN users u ON u.user_id = ual.user_id
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE ual.user_activity_log_id = #{id}
+          AND lower(r.role_name) = 'student'
     """)
     UserActivityLog findById(@Param("id") UUID id);
 
     @Select("""
-        SELECT user_activity_log_id,
-               action_type::text AS action_type,
-               metadata::text    AS metadata,
-               created_at,
-               user_id
-        FROM user_activity_logs
-        WHERE user_id = #{userId}
-          AND action_type = #{type}::activity_action_type_enum
-          AND created_at >= #{from}
-          AND created_at < #{to}
-        ORDER BY created_at DESC
+        SELECT ual.user_activity_log_id,
+               ual.action_type::text AS action_type,
+               ual.metadata::text    AS metadata,
+               ual.created_at,
+               ual.user_id
+        FROM user_activity_logs ual
+        JOIN users u ON u.user_id = ual.user_id
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE ual.user_id = #{userId}
+          AND ual.action_type = #{type}::activity_action_type_enum
+          AND ual.created_at >= #{from}
+          AND ual.created_at < #{to}
+          AND lower(r.role_name) = 'student'
+        ORDER BY ual.created_at DESC
         LIMIT #{size} OFFSET #{offset}
     """)
     @Results(id = "ActivityLogListMapper", value = {
@@ -97,16 +106,19 @@ public interface UserActivityLogRepository {
                                                    @Param("size") int size);
 
     @Select("""
-        SELECT user_activity_log_id,
-               action_type::text AS action_type,
-               metadata::text    AS metadata,
-               created_at,
-               user_id
-        FROM user_activity_logs
-        WHERE user_id = #{userId}
-          AND created_at >= #{from}
-          AND created_at < #{to}
-        ORDER BY created_at DESC
+        SELECT ual.user_activity_log_id,
+               ual.action_type::text AS action_type,
+               ual.metadata::text    AS metadata,
+               ual.created_at,
+               ual.user_id
+        FROM user_activity_logs ual
+        JOIN users u ON u.user_id = ual.user_id
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE ual.user_id = #{userId}
+          AND ual.created_at >= #{from}
+          AND ual.created_at < #{to}
+          AND lower(r.role_name) = 'student'
+        ORDER BY ual.created_at DESC
         LIMIT #{size} OFFSET #{offset}
     """)
     @Results(id = "ActivityLogListMapper2", value = {
@@ -128,12 +140,15 @@ public interface UserActivityLogRepository {
     int deleteById(@Param("id") UUID id);
 
     @Select("""
-        SELECT action_type::text AS action_type,
+        SELECT ual.action_type::text AS action_type,
                COUNT(*) AS count
-        FROM user_activity_logs
-        WHERE user_id = #{userId}
-          AND created_at >= #{from}
-        GROUP BY action_type
+        FROM user_activity_logs ual
+        JOIN users u ON u.user_id = ual.user_id
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE ual.user_id = #{userId}
+          AND ual.created_at >= #{from}
+          AND lower(r.role_name) = 'student'
+        GROUP BY ual.action_type
     """)
     List<Map<String, Object>> summaryByType(@Param("userId") UUID userId,
                                             @Param("from") Instant from);

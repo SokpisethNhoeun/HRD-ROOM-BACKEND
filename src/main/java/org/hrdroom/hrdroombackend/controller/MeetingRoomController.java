@@ -11,7 +11,6 @@ import org.hrdroom.hrdroombackend.model.entity.MeetingRoom;
 import org.hrdroom.hrdroombackend.model.enumeration.MeetingRoomStatus;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomInviteRequest;
 import org.hrdroom.hrdroombackend.model.request.MeetingRoomPeerJoinRequest;
-import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
 import org.hrdroom.hrdroombackend.model.response.ApiResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingActiveUserResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingParticipantResponse;
@@ -19,8 +18,6 @@ import org.hrdroom.hrdroombackend.model.response.MeetingRoomPeerPresenceResponse
 import org.hrdroom.hrdroombackend.model.response.MeetingRoomStatsResponse;
 import org.hrdroom.hrdroombackend.model.response.MeetingRoomMemberDetailResponse;
 import org.hrdroom.hrdroombackend.service.MeetingRoomService;
-import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -39,7 +36,6 @@ import java.util.UUID;
 public class MeetingRoomController {
 
 private  final MeetingRoomService meetingRoomService;
-    private final UserAuthenticated userAuthenticated;
 
 
     @Operation(description = "get meeting room by meeting id")
@@ -63,15 +59,6 @@ private  final MeetingRoomService meetingRoomService;
     public ResponseEntity<ApiResponse<Void>> updateMeetingRoomToClosed(@PathVariable UUID meetingRoomId) {
         meetingRoomService.updateMeetingRoomToClosed(meetingRoomId);
         return ResponseEntity.ok(ApiResponse.success("update meeting room to closed successfully"));
-    }
-
-    @Operation(description = "create a meeting room (teacher only)")
-    @PreAuthorize("hasAuthority('teacher')")
-    @PostMapping
-    public ResponseEntity<ApiResponse<MeetingRoom>> createMeetingRoom(@Valid @RequestBody MeetingRoomRequest request) {
-        MeetingRoom room = meetingRoomService.createAndReturnMeetingRoom(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("meeting room created", room, HttpStatus.CREATED));
     }
 
     @Operation(description = "reopen a closed meeting room (assessment owner only)")

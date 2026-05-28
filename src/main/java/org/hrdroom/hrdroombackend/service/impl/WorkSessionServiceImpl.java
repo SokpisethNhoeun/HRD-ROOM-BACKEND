@@ -2,11 +2,14 @@ package org.hrdroom.hrdroombackend.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.exception.BadRequestException;
+import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
 import org.hrdroom.hrdroombackend.model.entity.Assessment;
 import org.hrdroom.hrdroombackend.model.entity.User;
 import org.hrdroom.hrdroombackend.model.entity.WorkSession;
+import org.hrdroom.hrdroombackend.model.enumeration.UserRole;
 import org.hrdroom.hrdroombackend.model.request.WorkSessionRequest;
+import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.model.response.WorkSessionResponse;
 import org.hrdroom.hrdroombackend.repository.AssessmentRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
@@ -84,7 +87,7 @@ public class WorkSessionServiceImpl implements WorkSessionService {
     @Transactional
     @Override
     public WorkSessionResponse endLogWorkSession(WorkSessionRequest workSessionRequest) {
-        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        UUID userId = getCurrentStudentId();
         String redisKey = REDIS_KEY_PREFIX + userId + ":" + workSessionRequest.getAssessmentId();
         
         Instant startTime = redisCacheUtils.get(redisKey, Instant.class);
@@ -110,7 +113,7 @@ public class WorkSessionServiceImpl implements WorkSessionService {
 
     @Override
     public WorkSessionResponse startLogWorkSession(WorkSessionRequest workSessionRequest) {
-        UUID userId = userAuthenticated.getCurrentUser().getUserId();
+        UUID userId = getCurrentStudentId();
         String redisKey = REDIS_KEY_PREFIX + userId + ":" + workSessionRequest.getAssessmentId();
         
         if (redisCacheUtils.hasKey(redisKey)) {
@@ -133,6 +136,14 @@ public class WorkSessionServiceImpl implements WorkSessionService {
                 .build();
 
         return mapToResponse(workSession);
+    }
+
+    private UUID getCurrentStudentId() {
+        UserResponse currentUser = userAuthenticated.getCurrentUser();
+        if (!UserRole.STUDENT.getValue().equalsIgnoreCase(currentUser.getRole())) {
+            throw new ForbiddenAccessException("Only students can track work sessions");
+        }
+        return currentUser.getUserId();
     }
 
     private WorkSessionResponse mapToResponse(WorkSession session) {

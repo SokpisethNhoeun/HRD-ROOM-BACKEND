@@ -51,6 +51,7 @@ public class ActivityLogController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('student')")
     @Operation(summary = "Log a new activity for the authenticated user")
     public ApiResponse<ActivityLogResponse> createActivityLog(
             @Valid @RequestBody ActivityLogCreateRequest request
