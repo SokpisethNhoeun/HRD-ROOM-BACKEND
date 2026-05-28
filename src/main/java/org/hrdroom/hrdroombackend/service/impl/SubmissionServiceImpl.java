@@ -133,13 +133,11 @@ public class SubmissionServiceImpl implements SubmissionService {
         submissionResponse.setSubmissionResources(submissionResources);
 
         // Notify teacher
-        notificationService.createNotification(org.hrdroom.hrdroombackend.model.request.NotificationRequest.builder()
+        notificationService.createNotification(NotificationRequest.builder()
                 .title("New Submission")
                 .content("Student " + user.getFullName() + " has submitted work for \"" + assessment.getTitle() + "\".")
                 .type(NotificationType.SUBMISSION_RECEIVED)
-                .senderId(user.getUserId())
-                .senderName(user.getFullName())
-                .userIds(List.of(assessment.getUserId()))
+                .sendToUserIds(List.of(assessment.getUserId()))
                 .build());
 
 
@@ -286,13 +284,11 @@ public class SubmissionServiceImpl implements SubmissionService {
         submissionRepository.updateStatus(submission.getSubmissionId(), SubmissionStatus.GRADED.name());
 
         // Notify student
-        notificationService.createNotification(org.hrdroom.hrdroombackend.model.request.NotificationRequest.builder()
+        notificationService.createNotification(NotificationRequest.builder()
                 .title("Submission Graded")
                 .content("Your submission for \"" + assessment.getTitle() + "\" has been graded. Score: " + gradeRequest.getScore())
                 .type(NotificationType.SUBMISSION_GRADED)
-                .senderId(currentUser.getUserId())
-                .senderName(currentUser.getFullName())
-                .userIds(List.of(submission.getUser().getUserId()))
+                .sendToUserIds(List.of(submission.getUser().getUserId()))
                 .build());
     }
 }

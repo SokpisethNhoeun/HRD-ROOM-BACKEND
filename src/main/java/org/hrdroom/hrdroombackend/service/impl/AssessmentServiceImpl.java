@@ -11,10 +11,7 @@ import org.hrdroom.hrdroombackend.mapper.UserMapper;
 import org.hrdroom.hrdroombackend.model.entity.*;
 import org.hrdroom.hrdroombackend.model.enumeration.*;
 import org.hrdroom.hrdroombackend.model.enumeration.assessment.AssessmentSortBy;
-import org.hrdroom.hrdroombackend.model.request.AssessmentAssignRequest;
-import org.hrdroom.hrdroombackend.model.request.AssessmentRequest;
-import org.hrdroom.hrdroombackend.model.request.CalendarEventRequest;
-import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
+import org.hrdroom.hrdroombackend.model.request.*;
 import org.hrdroom.hrdroombackend.model.response.*;
 import org.hrdroom.hrdroombackend.repository.*;
 import org.hrdroom.hrdroombackend.service.*;
@@ -92,7 +89,7 @@ public class AssessmentServiceImpl implements AssessmentService {
 
         assignAssessment(AssessmentAssignRequest.builder()
                 .classroomId(request.getClassroomIds())
-                .assessmentId(assessment.getAssessmentId())
+                .assessmentId(inserted.getAssessmentId())
                 .build());
 
         if (files != null && !files.isEmpty()) {
@@ -463,13 +460,11 @@ public class AssessmentServiceImpl implements AssessmentService {
             List<User> students = userRepository.findStudentsByClassroomId(classroomId);
             if (!students.isEmpty()) {
                 List<UUID> studentIds = students.stream().map(User::getUserId).toList();
-                notificationService.createNotification(org.hrdroom.hrdroombackend.model.request.NotificationRequest.builder()
+                notificationService.createNotification(NotificationRequest.builder()
                         .title("New Assessment Assigned")
                         .content("A new assessment \"" + assessment.getTitle() + "\" has been assigned to your classroom.")
                         .type(NotificationType.ASSESSMENT_ASSIGNED)
-                        .senderId(currentUser.getUserId())
-                        .senderName(currentUser.getFullName())
-                        .userIds(studentIds)
+                        .sendToUserIds(studentIds)
                         .build());
             }
         });
