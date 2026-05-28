@@ -14,6 +14,7 @@ import org.hrdroom.hrdroombackend.model.response.ClassroomProfileResponse;
 import org.hrdroom.hrdroombackend.model.response.CountStudentByClassroomResponse;
 import org.hrdroom.hrdroombackend.model.response.ExternalApiResponse;
 import org.hrdroom.hrdroombackend.service.ClassroomService;
+import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.keycloak.admin.client.Keycloak;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,7 @@ public class ClassroomServiceImpl implements ClassroomService {
     private final Keycloak adminClient;
     private final ObjectMapper objectMapper;
     private final ClassroomMapper classroomMapper;
+    private final UserAuthenticated userAuthenticated;
 
     @Override
     @Cacheable(value = "classrooms", unless = "#result == null")
@@ -102,6 +104,36 @@ public class ClassroomServiceImpl implements ClassroomService {
             return classrooms.getData();
         }
 
+        return List.of();
+    }
+
+    @Override
+    public List<ClassroomProfileResponse> getTaughtClassrooms() {
+
+        try {
+            String token = userAuthenticated.getUserToken();
+            ExternalApiResponse<Map<String, Object>> response = classroomClient.getTaughtClassrooms("Bearer " + token);
+
+            if (response != null && response.getSuccess() && response.getData() != null) {
+                Map<String, Object> data = response.getData();
+                if (data.containsKey("content")) {
+                    Object content = data.get("content");
+                    List<Classroom> classrooms = objectMapper.convertValue(content, new TypeReference<>() {});
+
+                    classrooms = classrooms.stream().map(classroom -> {
+                        classroom.setStudentIds(Optional.ofNullable(classroom.getStudentIds()).orElse(List.of()));
+                        classroom.setTeacherIds(Optional.ofNullable(classroom.getTeacherIds()).orElse(List.of()));
+                        classroom.setSubjectIds(Optional.ofNullable(classroom.getSubjectIds()).orElse(List.of()));
+                        return classroom;
+                    }).toList();
+
+                    return classroomMapper.toClassroomProfileResponseList(classrooms);
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error fetching classrooms from external API: {}", e.getMessage());
+            throw new RuntimeException(e);
+        }
         return List.of();
     }
 }

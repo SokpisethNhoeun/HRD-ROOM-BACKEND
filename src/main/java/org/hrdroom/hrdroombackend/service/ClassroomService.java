@@ -16,4 +16,6 @@ public interface ClassroomService {
     Classroom getClassroomById(UUID id);
     List<CountStudentByClassroomResponse> countStudentsByClassroom();
 
+    List<ClassroomProfileResponse> getTaughtClassrooms();
+
 }
