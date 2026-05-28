@@ -32,6 +32,7 @@ public class UserResponse {
     private String role;
     private ActiveAcademicYearResponse activeAcademicYearId;
     private ClassroomProfileResponse classroom;
-    private List<String> taughtSubjects;
-    private String knockUserToken;
+    private List<String> taughtSubjects;;
+    private Long generation;
+    private List<ClassroomProfileResponse> taughtClassrooms;
 }

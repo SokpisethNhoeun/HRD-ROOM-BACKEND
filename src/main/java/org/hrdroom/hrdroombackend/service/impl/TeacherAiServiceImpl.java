@@ -76,7 +76,7 @@ public class TeacherAiServiceImpl implements TeacherAiService {
             - Attendance: meeting_participant_sessions for the meeting_room of an assessment.
 
             DEFINITIONS
-            - "At-risk student" = average grade < 60 OR >= 3 missing submissions in the window.
+            - "At-risk student" = average grade <= 49 OR >= 3 missing submissions in the window.
             - "Recent" without a number = last 30 days.
 
             Question: {question}

@@ -62,9 +62,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                     .title("You were mentioned")
                     .content("You were mentioned in a chat message: \"" + request.getContent() + "\"")
                     .type(NotificationType.MENTION)
-                    .senderId(userId)
-                    .senderName(userAuthenticated.getCurrentUser().getFullName())
-                    .userIds(new ArrayList<>(mentionUserIds))
+                    .sendToUserIds(new ArrayList<>(mentionUserIds))
                     .build());
         }
 

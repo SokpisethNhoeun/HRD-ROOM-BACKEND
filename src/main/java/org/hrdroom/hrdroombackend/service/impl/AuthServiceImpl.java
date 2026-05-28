@@ -8,6 +8,7 @@ import org.hrdroom.hrdroombackend.model.entity.Classroom;
 import org.hrdroom.hrdroombackend.model.entity.User;
 import org.hrdroom.hrdroombackend.model.enumeration.UserGender;
 import org.hrdroom.hrdroombackend.model.request.ValidationCurrentPasswordRequest;
+import org.hrdroom.hrdroombackend.model.response.CountStudentByClassroomResponse;
 import org.hrdroom.hrdroombackend.repository.RoleRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.AcademicYearService;
@@ -42,6 +43,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
@@ -93,6 +95,7 @@ public class AuthServiceImpl implements AuthService {
         return loginResponseMapper.toLoginResponse(tokenResponse.getBody());
     }
 
+    @Transactional
     @Override
     public UserResponse register(RegisterRequest request) {
 
@@ -102,11 +105,12 @@ public class AuthServiceImpl implements AuthService {
 
         UserRepresentation user = buildUserRepresentation(request);
 
-        Classroom classroom = classroomService.getClassroomById(request.getClassroomId());
+        // find classroomId that have min students
+        UUID classroomId = classroomService.countStudentsByClassroom().stream()
+                .sorted(Comparator.comparing(CountStudentByClassroomResponse::getCount))
+                .toList().getFirst().getClassroomId();
 
-        if (classroom == null) {
-            throw new ResourceNotFoundException("Classroom with id " + request.getClassroomId() + " not found.");
-        }
+        Classroom classroom = classroomService.getClassroomById(classroomId);
 
         try(Response response = adminClient.realm(keycloak.getRealm()).users().create(user)){
 
@@ -170,17 +174,15 @@ public class AuthServiceImpl implements AuthService {
                     .firstName(newUser.getFirstName())
                     .lastName(newUser.getLastName())
                     .email(newUser.getEmail())
-                    .gender(newUser.getAttributes().get("gender") != null ? UserGender.valueOf(newUser.getAttributes().get("gender").getFirst().toUpperCase()) : request.getGender())
-                    .birthdate(LocalDate.parse(request.getBirthdate()))
                     .address(newUser.getAttributes().get("userAddress") != null ? newUser.getAttributes().get("userAddress").getFirst() : "")
                     .profileImage(newUser.getAttributes().get("profileImageUrl") != null ? newUser.getAttributes().get("profileImageUrl").getFirst() : "")
                     .isVerified(newUser.isEmailVerified())
                     .isDeleted(false)
                     .timeZone(TimeZone.getDefault().getDisplayName())
                     .createdAt(Instant.now())
+                    .classroomId(classroom.getClassroomId())
                     .roleId(roleId)
                     .academicYearId(classroom.getAcademicYearId())
-                    .classroomId(request.getClassroomId())
                     .build();
 
             userRepository.insertUser(userEntity);
@@ -190,8 +192,7 @@ public class AuthServiceImpl implements AuthService {
                     .firstName(newUser.getFirstName())
                     .lastName(newUser.getLastName())
                     .username(newUser.getUsername())
-                    .birthdate(newUser.getAttributes().get("birthdate") != null ? LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()) : LocalDate.parse(request.getBirthdate()))
-                    .gender(newUser.getAttributes().get("gender") != null ? newUser.getAttributes().get("gender").getFirst().toLowerCase() : request.getGender().name().toLowerCase())
+                    .birthdate(newUser.getAttributes().get("birthdate") != null ? LocalDate.parse(newUser.getAttributes().get("birthdate").getFirst()) : null)
                     .email(newUser.getEmail())
                     .isVerified(newUser.isEmailVerified())
                     .address(newUser.getAttributes().get("userAddress") != null ? newUser.getAttributes().get("userAddress").getFirst() : "")
@@ -418,8 +419,8 @@ public class AuthServiceImpl implements AuthService {
         user.setEmail(request.getEmail());
         user.setUsername(UsernameGeneratorUtil.generateUsername(request.getFirstName(), request.getLastName()));
         user.setEmailVerified(false);
-        user.setFirstName(request.getFirstName());
-        user.setLastName(request.getLastName());
+        user.setFirstName(request.getFirstName().trim());
+        user.setLastName(request.getLastName().trim());
         user.setEnabled(true);
 
         CredentialRepresentation userPassword = new CredentialRepresentation();
@@ -428,10 +429,6 @@ public class AuthServiceImpl implements AuthService {
         userPassword.setTemporary(false);
 
         user.setCredentials(List.of(userPassword));
-
-        LocalDate birthDate = LocalDate.parse(request.getBirthdate());
-
-        BirthdateValidator.validate(birthDate, 18, 65);
 
         AcademicYear activeAcademicYear =
                 academicYearService.getActiveAcademicYear();
@@ -450,10 +447,6 @@ public class AuthServiceImpl implements AuthService {
         attributes.put("generation", List.of(String.valueOf(generation)));
         attributes.put("activeAcademicYearId", List.of(genUUID.toString()));
         attributes.put("academicYearName", List.of(genName));
-        attributes.put("birthdate", List.of(request.getBirthdate().toString()));
-        attributes.put("gender", List.of(request.getGender().name().toLowerCase()));
-        attributes.put("classroomId", List.of(request.getClassroomId().toString()));
-        attributes.put("userAddress", List.of(request.getAddress()));
 
         user.setAttributes(attributes);
 

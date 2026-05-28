@@ -1,6 +1,7 @@
 package org.hrdroom.hrdroombackend.model.request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -21,12 +22,9 @@ public class NotificationRequest {
     @NotBlank(message = "Content is required")
     private String content;
     
-    @NotBlank(message = "Type is required")
+    @NotNull(message = "Type is required")
     private NotificationType type;
     
-    private UUID senderId;
-    private String senderName;
-    
-    private List<UUID> userIds;
+    private List<UUID> sendToUserIds;
 }
 

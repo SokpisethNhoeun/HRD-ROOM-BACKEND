@@ -574,6 +574,7 @@ VALUES
     ('HTML', 'Markup language for creating web page structure'),
     ('CSS', 'Stylesheet language for designing web pages'),
     ('JavaScript', 'Programming language for interactive web development');
+
 ALTER TABLE meeting_participant_sessions
     ADD COLUMN IF NOT EXISTS peer_id VARCHAR(255);
 
@@ -585,3 +586,6 @@ ALTER TABLE calendar_events ADD is_deleted BOOLEAN DEFAULT false;
 ALTER TABLE event_categories ADD is_deleted BOOLEAN DEFAULT false;
 
 ALTER TYPE notification_type_enum add value 'SUBMISSION_RECEIVED';
+
+ALTER TABLE users
+    ALTER COLUMN gender DROP NOT NULL;

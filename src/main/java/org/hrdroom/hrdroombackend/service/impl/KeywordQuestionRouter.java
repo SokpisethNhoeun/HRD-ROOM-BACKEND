@@ -91,7 +91,7 @@ public class KeywordQuestionRouter implements QuestionRouter {
                             dashboardService::getTeacherSuggestionStats,
                             payload -> "There are " + stats(payload).atRiskStudents()
                                     + " student(s) currently at risk of dropping out "
-                                    + "(average score below 70). "
+                                    + "(average score of 49 or below). "
                                     + "Please review the details in the results below."
                     ),
                     new Intent(

@@ -75,7 +75,8 @@ public class AssessmentController {
     public ApiResponse<AssessmentResponse> createAssessment(
             @Parameter(schema = @Schema(implementation = AssessmentRequest.class))
             @RequestPart("assessmentRequest") String assessmentRequestJson,
-            @RequestPart(value = "files", required = false) List<MultipartFile> files) throws JsonProcessingException {
+            @RequestPart(value = "files", required = false) List<MultipartFile> files)
+            throws JsonProcessingException {
 
         AssessmentRequest request = objectMapper.findAndRegisterModules().readValue(assessmentRequestJson, AssessmentRequest.class);
 

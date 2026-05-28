@@ -71,6 +71,13 @@ public class CalendarEventServiceImpl implements CalendarEventService {
     @Override
     public CalendarEventResponse getEventByAssessmentId(UUID assessmentId) {
         CalendarEvent event = calendarEventRepository.findByAssessmentId(assessmentId);
+
+        UserResponse currentUser = userAuthenticated.getCurrentUser();
+
+        if(!event.getUserId().equals(currentUser.getUserId())) {
+            throw new ForbiddenAccessException("You are not allowed to view this calendar event.");
+        }
+
         return event != null ? enrichWithCategory(calendarEventMapper.toResponse(event)) : null;
     }
 

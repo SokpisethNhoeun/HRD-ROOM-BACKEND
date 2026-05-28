@@ -115,6 +115,22 @@ public class UserProfileServiceImpl implements UserProfileService {
                     .map(SubjectResponse::getSubjectName)
                     .toList();
             userResponse.setTaughtSubjects(subjects);
+
+            // get teacher generation;
+            userResponse.setGeneration(academicYearService.getAcademicYearId(targetUser.getAcademicYearId()).getGeneration());
+            userResponse.setActiveAcademicYearId(null);
+            userResponse.setClassroom(null);
+
+            // get taught classroom
+            userResponse.setTaughtClassrooms(classroomService.getTaughtClassrooms());
+        }
+
+        if(userResponse.getGender() == null){
+            userResponse.setGender("");
+        }
+
+        if(userResponse.getAddress() == null){
+            userResponse.setAddress("");
         }
 
         return userResponse;
