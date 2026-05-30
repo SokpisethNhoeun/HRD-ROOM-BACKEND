@@ -44,6 +44,7 @@ public class SubmissionController {
     private final Validator validator;
 
     @Operation(summary = "Submit a new submission")
+    @PreAuthorize("hasAuthority('student')")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<SubmissionResponse>> createNewSubmission(
             @Parameter(schema = @Schema(implementation = SubmissionRequest.class))
@@ -64,7 +65,8 @@ public class SubmissionController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @Operation(summary = "Fetch specific submission")
+    @Operation(summary = "Fetch specific submis" +
+            "sion")
     @GetMapping("/{submissionId}")
     public ResponseEntity<ApiResponse<SubmissionResponse>> getSubmission(@PathVariable UUID submissionId){
         SubmissionResponse submissionResponse = submissionService.getSubmissionById(submissionId);
@@ -90,6 +92,7 @@ public class SubmissionController {
     }
 
     @Operation(summary = "Delete a submission")
+    @PreAuthorize("hasAuthority('student')")
     @DeleteMapping("/{submissionId}")
     public ResponseEntity<ApiResponse<Void>> deleteSubmission(@PathVariable UUID submissionId) {
         submissionService.deleteSubmission(submissionId);

@@ -75,7 +75,8 @@ public class AssessmentController {
     public ApiResponse<AssessmentResponse> createAssessment(
             @Parameter(schema = @Schema(implementation = AssessmentRequest.class))
             @RequestPart("assessmentRequest") String assessmentRequestJson,
-            @RequestPart(value = "files", required = false) List<MultipartFile> files) throws JsonProcessingException {
+            @RequestPart(value = "files", required = false) List<MultipartFile> files)
+            throws JsonProcessingException {
 
         AssessmentRequest request = objectMapper.findAndRegisterModules().readValue(assessmentRequestJson, AssessmentRequest.class);
 
@@ -161,6 +162,7 @@ public class AssessmentController {
     }
 
     @Operation(summary = "Fetch specific submission by assessment's id")
+    @PreAuthorize("hasAuthority('teacher')")
     @GetMapping("/{assessmentId}/submissions")
     public ResponseEntity<ApiResponse<List<SubmissionResponse>>> getSubmissionByAssessmentId(@PathVariable UUID assessmentId){
         List<SubmissionResponse> submissionResponse = submissionService.getSubmissionByAssessmentId(assessmentId);
@@ -168,6 +170,7 @@ public class AssessmentController {
     }
 
     @Operation(summary = "Fetch current user's submission by assessment's id")
+    @PreAuthorize("hasAuthority('student')")
     @GetMapping("/{assessmentId}/submissions/my")
     public ResponseEntity<ApiResponse<List<SubmissionResponse>>> getMySubmissionByAssessmentId(@PathVariable UUID assessmentId){
         List<SubmissionResponse> submissionResponse = submissionService.getMySubmissionByAssessmentId(assessmentId);

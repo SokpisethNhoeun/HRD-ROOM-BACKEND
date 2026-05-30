@@ -72,11 +72,15 @@ public class TeacherAiServiceImpl implements TeacherAiService {
             - Missing submission: an (assessment, student-in-an-assigned-classroom) pair
               with no row in submissions.
             - Study time: work_sessions duration = ended_at - started_at. Exclude rows
-              where ended_at IS NULL.
+              where ended_at IS NULL. Join users and roles, and only count rows where
+              roles.role_name = 'student'. Never count teacher work_sessions.
+            - Activity logs: user_activity_logs are student activity only. Join users
+              and roles, and only count rows where roles.role_name = 'student'. Never
+              count teacher user_activity_logs.
             - Attendance: meeting_participant_sessions for the meeting_room of an assessment.
 
             DEFINITIONS
-            - "At-risk student" = average grade < 60 OR >= 3 missing submissions in the window.
+            - "At-risk student" = average grade <= 49 OR >= 3 missing submissions in the window.
             - "Recent" without a number = last 30 days.
 
             Question: {question}

@@ -11,10 +11,7 @@ import org.hrdroom.hrdroombackend.mapper.UserMapper;
 import org.hrdroom.hrdroombackend.model.entity.*;
 import org.hrdroom.hrdroombackend.model.enumeration.*;
 import org.hrdroom.hrdroombackend.model.enumeration.assessment.AssessmentSortBy;
-import org.hrdroom.hrdroombackend.model.request.AssessmentAssignRequest;
-import org.hrdroom.hrdroombackend.model.request.AssessmentRequest;
-import org.hrdroom.hrdroombackend.model.request.CalendarEventRequest;
-import org.hrdroom.hrdroombackend.model.request.MeetingRoomRequest;
+import org.hrdroom.hrdroombackend.model.request.*;
 import org.hrdroom.hrdroombackend.model.response.*;
 import org.hrdroom.hrdroombackend.repository.*;
 import org.hrdroom.hrdroombackend.service.*;
@@ -72,21 +69,17 @@ public class AssessmentServiceImpl implements AssessmentService {
         Assessment assessment = assessmentMapper.toEntity(request);
         assessment.setUserId(currentUser.getUserId());
 
-        if(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
-                .isBefore(LocalDateTime.now())) {
+        if (request.getDueAt() == null || request.getDueAt().isBefore(Instant.now())) {
             throw new BadRequestException("Due date must be after current date");
         }
 
-        if(LocalDateTime.ofInstant(request.getStartAt(), ZoneId.systemDefault())
-                .isAfter(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
-        )){
+        if (request.getStartAt() == null || request.getStartAt().isAfter(request.getDueAt())) {
             throw new BadRequestException("Due date must be after start date");
         }
 
-        if(LocalDateTime.ofInstant(request.getStartAt(), ZoneId.systemDefault())
-                .isAfter(LocalDateTime.now())) {
+        if (request.getStartAt().isAfter(Instant.now())) {
             assessment.setStatus(AssessmentStatus.SCHEDULED);
-        }else{
+        } else {
             assessment.setStatus(AssessmentStatus.IN_PROGRESS);
         }
 
@@ -96,7 +89,7 @@ public class AssessmentServiceImpl implements AssessmentService {
 
         assignAssessment(AssessmentAssignRequest.builder()
                 .classroomId(request.getClassroomIds())
-                .assessmentId(assessment.getAssessmentId())
+                .assessmentId(inserted.getAssessmentId())
                 .build());
 
         if (files != null && !files.isEmpty()) {
@@ -331,14 +324,11 @@ public class AssessmentServiceImpl implements AssessmentService {
             throw new ForbiddenAccessException("You do not have permission to update this assessment");
         }
 
-        if(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
-                .isBefore(LocalDateTime.now())) {
+        if (request.getDueAt() == null || request.getDueAt().isBefore(Instant.now())) {
             throw new BadRequestException("Due date must be after current date");
         }
 
-        if(LocalDateTime.ofInstant(request.getStartAt(), ZoneId.systemDefault())
-                .isAfter(LocalDateTime.ofInstant(request.getDueAt(), ZoneId.systemDefault())
-                )){
+        if (request.getStartAt() == null || request.getStartAt().isAfter(request.getDueAt())) {
             throw new BadRequestException("Due date must be after start date");
         }
 
@@ -484,13 +474,11 @@ public class AssessmentServiceImpl implements AssessmentService {
             List<User> students = userRepository.findStudentsByClassroomId(classroomId);
             if (!students.isEmpty()) {
                 List<UUID> studentIds = students.stream().map(User::getUserId).toList();
-                notificationService.createNotification(org.hrdroom.hrdroombackend.model.request.NotificationRequest.builder()
+                notificationService.createNotification(NotificationRequest.builder()
                         .title("New Assessment Assigned")
                         .content("A new assessment \"" + assessment.getTitle() + "\" has been assigned to your classroom.")
-                        .type("ASSESSMENT_ASSIGNED")
-                        .senderId(currentUser.getUserId())
-                        .senderName(currentUser.getFullName())
-                        .userIds(studentIds)
+                        .type(NotificationType.ASSESSMENT_ASSIGNED)
+                        .sendToUserIds(studentIds)
                         .build());
             }
         });

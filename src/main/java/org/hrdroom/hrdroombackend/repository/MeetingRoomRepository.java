@@ -17,9 +17,9 @@ public interface MeetingRoomRepository {
 
 
     @Select("""
-    SELECT * FROM meeting_rooms WHERE assessment_id = #{assessment_id};
+    SELECT * FROM meeting_rooms WHERE assessment_id = #{assessmentId};
 """)
-    MeetingRoom getMeetingRoomByAssessmentId(UUID assessmentId);
+    MeetingRoom getMeetingRoomByAssessmentId(@Param("assessmentId") UUID assessmentId);
 
     @Insert("""
     INSERT INTO meeting_rooms VALUES (DEFAULT,#{req.title},'OPENED'::meeting_status_enum,NULL,CURRENT_TIMESTAMP,#{req.assessmentId});
@@ -41,12 +41,10 @@ UPDATE meeting_rooms SET status = 'CLOSED'::meeting_status_enum WHERE meeting_ro
   SELECT EXISTS (
     SELECT 1
     FROM meeting_rooms mr
-    JOIN assessment_assigns am
-  ON am.assessment_id = mr.assessment_id
-  JOIN users u
-  ON u.classroom_id = am.classroom_id
-  where  mr.meeting_room_id = #{meetingRoomId}
-      AND u.academic_year_id = #{academicYearId}
+    JOIN assessment_assigns am ON am.assessment_id = mr.assessment_id
+    JOIN users u ON u.classroom_id = am.classroom_id
+    WHERE mr.meeting_room_id = #{meetingRoomId}
+      AND (u.academic_year_id = #{academicYearId}::UUID OR #{academicYearId}::UUID IS NULL)
       AND mr.status = 'OPENED'::meeting_status_enum
       AND u.user_id = #{userId}
   )
@@ -81,13 +79,6 @@ LIMIT #{size} OFFSET #{offset};
     
 """)
     List<MeetingRoom> getMyMeetingRoom(int offset, int size, UUID userId);
-
-    @Insert("""
-    INSERT INTO meeting_rooms (meeting_room_id, title, status, closed_at, created_at, assessment_id)
-    VALUES (gen_random_uuid(), #{req.title}, 'OPENED'::meeting_status_enum, NULL, CURRENT_TIMESTAMP, #{req.assessmentId})
-""")
-    @Options(useGeneratedKeys = true, keyProperty = "meetingRoomId", keyColumn = "meeting_room_id")
-    void insertMeetingRoom(@Param("req") MeetingRoomRequest req);
 
     @Update("""
     UPDATE meeting_rooms

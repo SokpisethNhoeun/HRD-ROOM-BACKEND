@@ -70,11 +70,30 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
 
     @Override
     public MeetingRoom getMeetingRoomByAssessmentId(UUID assessmentId) {
-        return meetingRoomRepository.getMeetingRoomByAssessmentId(assessmentId);
+        MeetingRoom meetingRoom = meetingRoomRepository.getMeetingRoomByAssessmentId(assessmentId);
+        if (meetingRoom == null) {
+            throw new ResourceNotFoundException("Meeting room not found for this assessment");
+        }
+        assertCanViewMeetingRoom(meetingRoom.getMeetingRoomId());
+        return meetingRoom;
     }
 
     @Override
     public void createMeetingRoom(MeetingRoomRequest req) {
+        Assessment assessment = assessmentRepository.findById(req.getAssessmentId());
+        if (assessment == null) {
+            throw new ResourceNotFoundException("Assessment not found");
+        }
+
+        UUID currentUserId = userAuthenticated.getCurrentUser().getUserId();
+        if (!assessment.getUserId().equals(currentUserId)) {
+            throw new ForbiddenAccessException("Only the assessment owner can create a meeting room");
+        }
+
+        if (meetingRoomRepository.getMeetingRoomByAssessmentId(req.getAssessmentId()) != null) {
+            throw new BadRequestException("A meeting room already exists for this assessment");
+        }
+
         meetingRoomRepository.createMeetingRoom(req);
     }
 
@@ -213,30 +232,14 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
 
         UUID currentUserId = userAuthenticated.getCurrentUser().getUserId();
         if (!assessment.getUserId().equals(currentUserId)) {
-            throw new ForbiddenAccessException("Only the assessment owner can close this meeting room");
+            throw new ForbiddenAccessException("Only the assessment owner can update this meeting room");
+        }
+
+        if (meetingRoomRepository.getMeetingRoomByAssessmentId(assessmentId) == null) {
+            throw new ResourceNotFoundException("Meeting room not found for this assessment");
         }
 
         meetingRoomRepository.updateMeetingRoomStatusByAssessmentId(assessmentId, status);
-    }
-
-    @Override
-    public MeetingRoom createAndReturnMeetingRoom(MeetingRoomRequest req) {
-        Assessment assessment = assessmentRepository.findById(req.getAssessmentId());
-        if (assessment == null) {
-            throw new ResourceNotFoundException("Assessment not found");
-        }
-
-        UUID currentUserId = userAuthenticated.getCurrentUser().getUserId();
-        if (!assessment.getUserId().equals(currentUserId)) {
-            throw new ForbiddenAccessException("Only the assessment owner can create a meeting room");
-        }
-
-        if (meetingRoomRepository.getMeetingRoomByAssessmentId(req.getAssessmentId()) != null) {
-            throw new BadRequestException("A meeting room already exists for this assessment");
-        }
-
-        meetingRoomRepository.insertMeetingRoom(req);
-        return meetingRoomRepository.getMeetingRoomByAssessmentId(req.getAssessmentId());
     }
 
     @Override

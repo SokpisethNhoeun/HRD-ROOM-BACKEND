@@ -23,11 +23,11 @@ public interface EventCategoryRepository {
     })
     EventCategory insert(EventCategory category);
 
-    @Select("SELECT * FROM event_categories WHERE category_id = #{categoryId}")
+    @Select("SELECT * FROM event_categories WHERE category_id = #{categoryId} AND is_deleted = false")
     @ResultMap("EventCategoryMap")
     EventCategory findById(UUID categoryId);
 
-    @Select("SELECT * FROM event_categories WHERE user_id = #{userId} ORDER BY name ASC")
+    @Select("SELECT * FROM event_categories WHERE user_id = #{userId} AND is_deleted = false ORDER BY name ASC")
     @ResultMap("EventCategoryMap")
     List<EventCategory> findByUserId(UUID userId);
 
@@ -36,10 +36,10 @@ public interface EventCategoryRepository {
             name = #{name},
             color_code = #{colorCode},
             updated_at = CURRENT_TIMESTAMP
-        WHERE category_id = #{categoryId}
+        WHERE category_id = #{categoryId} AND is_deleted = false
     """)
     void update(EventCategory category);
 
-    @Delete("DELETE FROM event_categories WHERE category_id = #{categoryId}")
+    @Delete("UPDATE event_categories SET is_deleted = true WHERE category_id = #{categoryId}")
     void delete(UUID categoryId);
 }

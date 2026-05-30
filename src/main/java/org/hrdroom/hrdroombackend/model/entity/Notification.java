@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hrdroom.hrdroombackend.model.enumeration.NotificationType;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -16,6 +17,6 @@ public class Notification {
     private UUID notificationId;
     private String title;
     private String content;
-    private String type;
+    private NotificationType type;
     private Instant createdAt;
 }

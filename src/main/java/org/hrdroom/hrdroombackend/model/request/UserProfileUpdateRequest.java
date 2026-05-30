@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import lombok.*;
+import org.hrdroom.hrdroombackend.model.enumeration.UserGender;
 import org.hrdroom.hrdroombackend.utils.ValidationUtils;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -31,9 +32,7 @@ public class UserProfileUpdateRequest {
     private String lastName;
 
     @NotNull(message = "gender" + ValidationUtils.Messages.IS_REQUIRED)
-    @Pattern(regexp = ValidationUtils.Regex.GENDER, message = "gender" + ValidationUtils.Messages.FORMAT_IS_INVALID)
-    @Schema(example = "string")
-    private String gender;
+    private UserGender gender;
 
     private String address;
 

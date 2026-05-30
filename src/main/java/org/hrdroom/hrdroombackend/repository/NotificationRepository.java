@@ -13,13 +13,13 @@ public interface NotificationRepository {
 
     @Insert("""
         INSERT INTO notifications (notification_id, title, content, type, created_at)
-        VALUES (#{notificationId}, #{title}, #{content}, #{type}, CURRENT_TIMESTAMP)
+        VALUES (#{notificationId}::uuid, #{title}, #{content}, #{type}::notification_type_enum, CURRENT_TIMESTAMP)
     """)
     void insertNotification(Notification notification);
 
     @Insert("""
         INSERT INTO user_notifications (user_notification_id, user_id, notification_id, is_read, created_at)
-        VALUES (gen_random_uuid(), #{userId}, #{notificationId}, false, CURRENT_TIMESTAMP)
+        VALUES (gen_random_uuid(), #{userId}::uuid, #{notificationId}::uuid, false, CURRENT_TIMESTAMP)
     """)
     void insertUserNotification(@Param("userId") UUID userId, @Param("notificationId") UUID notificationId);
 

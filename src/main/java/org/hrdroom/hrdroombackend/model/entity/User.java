@@ -4,6 +4,8 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hrdroom.hrdroombackend.model.enumeration.UserGender;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -19,7 +21,7 @@ public class User {
     private String firstName;
     private String lastName;
     private String email;
-    private String gender;
+    private UserGender gender;
     private LocalDate birthdate;
     private String address;
     private String profileImage;

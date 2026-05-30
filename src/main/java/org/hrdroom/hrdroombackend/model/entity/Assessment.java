@@ -21,8 +21,8 @@ public class Assessment {
     private String gradingRubric;
     private String description;
     private Integer maxScore;
-    private AssessmentType assessmentType; // ENUM
-    private AssessmentStatus status;   // ENUM
+    private AssessmentType assessmentType;
+    private AssessmentStatus status;
     private Instant startAt;
     private Instant dueAt;
     private Integer requiredDailyMinutes;

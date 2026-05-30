@@ -33,6 +33,7 @@ public class WorkSessionController {
 //    }
 
     @PostMapping("/start")
+    @PreAuthorize("hasAuthority('student')")
     @Operation(summary = "Log a new work session")
     public ApiResponse<WorkSessionResponse> startLogWorkSession(@Valid @RequestBody WorkSessionRequest workSessionRequest) {
         WorkSessionResponse response = workSessionService.startLogWorkSession(workSessionRequest);
@@ -40,6 +41,7 @@ public class WorkSessionController {
     }
 
     @PostMapping("/end")
+    @PreAuthorize("hasAuthority('student')")
     @Operation(summary = "Log a new work session")
     public ApiResponse<WorkSessionResponse> endLogWorkSession(@Valid @RequestBody WorkSessionRequest workSessionRequest) {
         WorkSessionResponse response = workSessionService.endLogWorkSession(workSessionRequest);

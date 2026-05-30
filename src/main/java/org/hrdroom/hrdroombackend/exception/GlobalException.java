@@ -24,9 +24,10 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.NoHandlerFoundException;
-import tools.jackson.databind.exc.InvalidFormatException;
-import tools.jackson.databind.exc.MismatchedInputException;
+import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 
 import java.util.*;
 
@@ -36,13 +37,93 @@ import java.time.Instant;
 @Slf4j
 public class GlobalException {
 
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse> handleMaxUploadSizeExceededException(
+            MaxUploadSizeExceededException ex,
+            HttpServletRequest request) {
+
+        log.error(ex.getMessage(), ex);
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.<Void>builder()
+                        .message("File size is too large. Maximum allowed size is 50MB")
+                        .payload(null)
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .code("MAX_UPLOAD_SIZE_EXCEEDED")
+                        .isSuccess(false)
+                        .timestamp(Instant.now())
+                        .path(request.getRequestURI())
+                        .build());
+    }
+
     @ExceptionHandler(JsonProcessingException.class)
     public ResponseEntity<ApiResponse<Void>> handleJsonProcessingException(
             JsonProcessingException e,
             HttpServletRequest request
     ) {
+        log.error(e.getMessage(), e);
+
+        List<ErrorDetails> errorDetails = new ArrayList<>();
+        
+        String fieldName = "field";
+        String message = "Invalid input format";
+        String reason = "JSON_PARSE_ERROR";
+
+        if (e instanceof com.fasterxml.jackson.databind.JsonMappingException jme) {
+            if (jme.getPath() != null && !jme.getPath().isEmpty()) {
+                fieldName = jme.getPath().get(jme.getPath().size() - 1).getFieldName();
+            }
+        }
+
+        if (e instanceof InvalidFormatException ife) {
+            Class<?> targetType = ife.getTargetType();
+            reason = "INVALID_TYPE";
+            
+            if (targetType.equals(Integer.class) || targetType.equals(Long.class)) {
+                message = fieldName + " must be a number";
+            } else if (targetType.equals(UUID.class)) {
+                message = fieldName + " must be a valid UUID format";
+            } else if (targetType.equals(Boolean.class)) {
+                message = fieldName + " must be true or false";
+            } else if (targetType.isEnum()) {
+                List<String> allowedValues = Arrays.stream(targetType.getEnumConstants())
+                        .map(Object::toString)
+                        .toList();
+                message = fieldName + " must be one of: " + String.join(", ", allowedValues);
+                reason = "INVALID_ENUM_VALUE";
+            } else {
+                message = fieldName + " must be of type " + targetType.getSimpleName();
+            }
+        } else if (e instanceof MismatchedInputException mie) {
+            String originalMessage = mie.getOriginalMessage();
+            if (originalMessage != null && originalMessage.toLowerCase().contains("missing")) {
+                message = fieldName + " is required";
+                reason = "REQUIRED_FIELD";
+            } else {
+                message = fieldName + " has invalid input";
+                reason = "INVALID_INPUT";
+            }
+        } else {
+            message = e.getOriginalMessage();
+        }
+
+        errorDetails.add(ErrorDetails.builder()
+                .field(fieldName)
+                .reason(reason)
+                .message(message)
+                .build());
+
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error("Malformed JSON in request: " + e.getOriginalMessage(), HttpStatus.BAD_REQUEST, request));
+                .body(ApiResponse.<Void>builder()
+                        .message("Validation failed")
+                        .payload(null)
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .code(CommonErrorCode.VALIDATION_ERROR.name())
+                        .isSuccess(false)
+                        .timestamp(Instant.now())
+                        .errors(errorDetails)
+                        .path(request.getRequestURI())
+                        .build());
     }
 
     @ExceptionHandler(TooManyRequestsException.class)
@@ -69,7 +150,7 @@ public class GlobalException {
             ForbiddenAccessException e,
             HttpServletRequest request
     ) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ApiResponse.<Void>builder()
                         .message(e.getMessage())
                         .payload(null)
@@ -315,95 +396,129 @@ public class GlobalException {
             HttpServletRequest request
     ) {
         List<ErrorDetails> errorDetails = new ArrayList<>();
+        Throwable rootCause = ex.getMostSpecificCause();
 
-        Throwable cause = ex;
-
-        while (cause != null) {
-
-            log.error("cause: {}", cause.getClass().getName());
-
-            errorDetails.add(ErrorDetails.builder()
-                    .field("")
-                    .reason("INVALID_Validation")
-                    .message(cause.getMessage())
-                    .allowedValues(null)
-                    .build());
-
-            if (cause instanceof InvalidFormatException invalidFormatException) {
-                Class<?> targetType = invalidFormatException.getTargetType();
-
-                if (targetType != null && targetType.isEnum()) {
-                    String fieldName = "field";
-
-                    if (!invalidFormatException.getPath().isEmpty()
-                            && invalidFormatException.getPath().getFirst().getPropertyName() != null) {
-                        fieldName = invalidFormatException.getPath().getFirst().getPropertyName();
-                    }
-
-                    List<String> allowedValues = Arrays.stream(targetType.getEnumConstants())
-                            .map(Object::toString)
-                            .toList();
-
-                    errorDetails.add(ErrorDetails.builder()
-                            .field(fieldName)
-                            .reason("INVALID_ENUM_VALUE")
-                            .message(fieldName + " must be one of: " + String.join(", ", allowedValues))
-                            .allowedValues(allowedValues)
-                            .build());
-                }
+        if (rootCause instanceof InvalidFormatException invalidFormatException) {
+            String fieldName = "field";
+            if (invalidFormatException.getPath() != null && !invalidFormatException.getPath().isEmpty()) {
+                fieldName = invalidFormatException.getPath().get(invalidFormatException.getPath().size() - 1).getFieldName();
             }
 
-            if (cause instanceof MismatchedInputException mismatchedInputException) {
-                String fieldName = "field";
+            Class<?> targetType = invalidFormatException.getTargetType();
+            String message = String.format("%s must be of type %s", fieldName, targetType.getSimpleName());
 
-                if (mismatchedInputException.getPath() != null
-                        && !mismatchedInputException.getPath().isEmpty()
-                        && mismatchedInputException.getPath().getFirst().getPropertyName() != null) {
-                    fieldName = mismatchedInputException.getPath().getFirst().getPropertyName();
-                }
+            if (targetType.isEnum()) {
+                List<String> allowedValues = Arrays.stream(targetType.getEnumConstants())
+                        .map(Object::toString)
+                        .toList();
+                message = fieldName + " must be one of: " + String.join(", ", allowedValues);
 
-                String message = mismatchedInputException.getOriginalMessage();
-
-                if (message != null && message.toLowerCase().contains("missing")) {
-                    errorDetails.add(ErrorDetails.builder()
-                            .field(fieldName)
-                            .reason("REQUIRED_FIELD")
-                            .message(fieldName + " is required")
-                            .build());
-                }
-            }
-
-            if (cause instanceof JsonParseException) {
                 errorDetails.add(ErrorDetails.builder()
-                        .field(null)
-                        .reason("MALFORMED_JSON")
-                        .message("Request body contains malformed JSON")
+                        .field(fieldName)
+                        .reason("INVALID_ENUM_VALUE")
+                        .message(message)
+                        .allowedValues(allowedValues)
+                        .build());
+            } else if (targetType.equals(UUID.class)) {
+                errorDetails.add(ErrorDetails.builder()
+                        .field(fieldName)
+                        .reason("INVALID_UUID_FORMAT")
+                        .message(fieldName + " must be a valid UUID format")
+                        .build());
+            } else {
+                errorDetails.add(ErrorDetails.builder()
+                        .field(fieldName)
+                        .reason("INVALID_TYPE")
+                        .message(message)
                         .build());
             }
+        } else if (rootCause instanceof MismatchedInputException mismatchedInputException) {
+            String fieldName = "field";
+            if (mismatchedInputException.getPath() != null && !mismatchedInputException.getPath().isEmpty()) {
+                fieldName = mismatchedInputException.getPath().get(mismatchedInputException.getPath().size() - 1).getFieldName();
+            }
 
-            cause = cause.getCause();
+            String message = mismatchedInputException.getOriginalMessage();
+            if (message != null && message.toLowerCase().contains("missing")) {
+                errorDetails.add(ErrorDetails.builder()
+                        .field(fieldName)
+                        .reason("REQUIRED_FIELD")
+                        .message(fieldName + " is required")
+                        .build());
+            } else {
+                errorDetails.add(ErrorDetails.builder()
+                        .field(fieldName)
+                        .reason("INVALID_INPUT")
+                        .message(fieldName + " has invalid input")
+                        .build());
+            }
+        } else if (rootCause instanceof JsonParseException) {
+            errorDetails.add(ErrorDetails.builder()
+                    .field(null)
+                    .reason("MALFORMED_JSON")
+                    .message("Request body contains malformed JSON")
+                    .build());
+        } else {
+            String message = "Request body is malformed or unreadable";
+            String reason = "INVALID_REQUEST";
+            String field = null;
+
+            if (rootCause != null && rootCause != ex) {
+                message = rootCause.getMessage();
+
+                if (message != null && message.contains("not one of the values accepted for Enum class")) {
+                    reason = "INVALID_ENUM_VALUE";
+
+                    String typeName = "value";
+
+                    if (message.contains("type `")) {
+                        int typeStart = message.indexOf("type `") + 6;
+                        int typeEnd = message.indexOf("`", typeStart);
+                        if (typeStart != -1 && typeEnd != -1) {
+                            typeName = message.substring(typeStart, typeEnd);
+
+                            if (typeName.contains(".")) {
+                                typeName = typeName.substring(typeName.lastIndexOf(".") + 1);
+                            }
+
+                            typeName = Character.toLowerCase(typeName.charAt(0)) + typeName.substring(1);
+                        }
+                    }
+
+                    int start = message.indexOf("[");
+                    int end = message.lastIndexOf("]");
+                    if (start != -1 && end != -1) {
+                        String allowed = message.substring(start, end + 1);
+                        message = typeName + " must be one of: " + allowed;
+                    }
+                } else if (message != null && message.contains("java.util.UUID")) {
+                    reason = "INVALID_UUID_FORMAT";
+                    message = "Invalid UUID format";
+
+                    if (rootCause instanceof com.fasterxml.jackson.databind.JsonMappingException jme) {
+                        if (jme.getPath() != null && !jme.getPath().isEmpty()) {
+                            field = jme.getPath().get(jme.getPath().size() - 1).getFieldName();
+                            message = field + " must be a valid UUID format";
+                        }
+                    }
+                }
+
+                if (message != null && message.contains("at [Source")) {
+                    message = message.substring(0, message.indexOf("at [Source")).trim();
+                }
+            }
+
+            errorDetails.add(ErrorDetails.builder()
+                    .field(field)
+                    .reason(reason)
+                    .message(message)
+                    .build());
         }
-
-        if (!errorDetails.isEmpty()) {
-            return ResponseEntity
-                    .status(HttpStatus.BAD_REQUEST)
-                    .body(ApiResponse.<Void>builder()
-                            .message("Validation failed")
-                            .code(CommonErrorCode.VALIDATION_ERROR.name())
-                            .payload(null)
-                            .status(HttpStatus.BAD_REQUEST.value())
-                            .isSuccess(false)
-                            .timestamp(Instant.now())
-                            .errors(errorDetails)
-                            .path(request.getRequestURI())
-                            .build());
-        }
-
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.<Void>builder()
-                        .message("Request body is malformed or unreadable.")
-                        .code(CommonErrorCode.INVALID_REQUEST_BODY.name())
+                        .message("Validation failed")
+                        .code(CommonErrorCode.VALIDATION_ERROR.name())
                         .payload(null)
                         .status(HttpStatus.BAD_REQUEST.value())
                         .isSuccess(false)

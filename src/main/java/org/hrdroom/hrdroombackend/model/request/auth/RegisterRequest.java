@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hrdroom.hrdroombackend.model.enumeration.UserGender;
 import org.hrdroom.hrdroombackend.utils.ValidationUtils;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -40,23 +41,7 @@ public class RegisterRequest {
             message = "Password" + ValidationUtils.Messages.STRONG_PASSWORD)
     private String password;
 
-    @NotNull(message = "birthdate" + ValidationUtils.Messages.IS_REQUIRED)
-    @Schema(example = "2000-01-31")
-    @Pattern(regexp = ValidationUtils.Regex.BIRTHDATE, message = "birthdate" + ValidationUtils.Messages.FORMAT_IS_INVALID)
-    private String birthdate;
-
     @NotBlank(message = "email" + ValidationUtils.Messages.IS_REQUIRED)
     @Email(message = "email" + ValidationUtils.Messages.FORMAT_IS_INVALID)
     private String email;
-
-    @NotNull(message = "gender" + ValidationUtils.Messages.IS_REQUIRED)
-    @Pattern(regexp = ValidationUtils.Regex.GENDER,
-            message = "gender" + ValidationUtils.Messages.FORMAT_IS_INVALID)
-    private String gender;
-
-    @Size(max = 500)
-    private String address;
-
-    @NotNull(message = "classroomId" + ValidationUtils.Messages.IS_REQUIRED)
-    private UUID classroomId;
 }

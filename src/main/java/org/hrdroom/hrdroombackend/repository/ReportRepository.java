@@ -4,8 +4,6 @@ import org.apache.ibatis.annotations.*;
 import org.hrdroom.hrdroombackend.model.entity.Report;
 import org.hrdroom.hrdroombackend.model.enumeration.ReportType;
 import org.hrdroom.hrdroombackend.model.response.ReportSummaryResponse;
-import org.springframework.security.core.parameters.P;
-
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -88,21 +86,36 @@ public interface ReportRepository {
     """)
     ReportSummaryResponse findSummary();
 
-    @Update("UPDATE reports SET title = #{title} WHERE report_id = #{reportId} AND is_deleted = false")
-    void updateTitle(@Param("reportId") UUID reportId, @Param("title") String title);
+    @Select("""
+        SELECT
+            COUNT(*) AS totalReports,
+            COUNT(*) FILTER (WHERE report_type = 'ASSESSMENT') AS taskBasedReports,
+            COUNT(*) FILTER (WHERE report_type = 'CLASS') AS classBasedReports,
+            MAX(generated_at) AS lastGenerated
+        FROM reports
+        WHERE is_deleted = false
+          AND user_id = #{userId}
+    """)
+    ReportSummaryResponse findSummaryByUserId(@Param("userId") UUID userId);
+
+    @Update("UPDATE reports SET title = #{title} WHERE report_id = #{reportId} AND user_id = #{userId} AND is_deleted = false")
+    void updateTitle(@Param("reportId") UUID reportId, @Param("title") String title, @Param("userId") UUID userId);
 
     @Update("""
         UPDATE reports
         SET report_data = #{reportData}::jsonb,
             generated_at = #{generatedAt}
-        WHERE report_id = #{reportId} AND is_deleted = false
+        WHERE report_id = #{reportId}
+          AND user_id = #{userId}
+          AND is_deleted = false
     """)
     void updateReportData(@Param("reportId") UUID reportId,
                           @Param("reportData") String reportData,
-                          @Param("generatedAt") Instant generatedAt);
+                          @Param("generatedAt") Instant generatedAt,
+                          @Param("userId") UUID userId);
 
-    @Update("UPDATE reports SET is_deleted = true WHERE report_id = #{reportId}")
-    void softDelete(UUID reportId);
+    @Update("UPDATE reports SET is_deleted = true WHERE report_id = #{reportId} AND user_id = #{userId} AND is_deleted = false")
+    void softDelete(@Param("reportId") UUID reportId, @Param("userId") UUID userId);
 
     @ResultMap("reportMap")
     @Select("""

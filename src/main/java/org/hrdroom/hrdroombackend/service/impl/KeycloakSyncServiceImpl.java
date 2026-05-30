@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.hrdroom.hrdroombackend.config.KeycloakConfig;
 import org.hrdroom.hrdroombackend.mapper.UserMapper;
 import org.hrdroom.hrdroombackend.model.entity.User;
+import org.hrdroom.hrdroombackend.model.enumeration.UserGender;
 import org.hrdroom.hrdroombackend.repository.RoleRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.KeycloakSyncService;
@@ -109,7 +110,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
                 .lastName(kcUser.getLastName())
                 .email(kcUser.getEmail())
                 .isVerified(kcUser.isEmailVerified())
-                .gender(extractGender(kcUser))
+                .gender(UserGender.valueOf(extractGender(kcUser).toUpperCase()))
                 .birthdate(extractDob(kcUser))
                 .address(extractAttribute(kcUser, "address"))
                 .profileImage(kcProfileImage)
@@ -164,7 +165,7 @@ public class KeycloakSyncServiceImpl implements KeycloakSyncService {
     @Override
     public String extractGender(UserRepresentation user) {
         String gender = extractAttribute(user, "gender");
-        return (gender != null) ? gender.toUpperCase() : null;
+        return (gender != null) ? gender.toUpperCase() : "male";
     }
 
     @Override

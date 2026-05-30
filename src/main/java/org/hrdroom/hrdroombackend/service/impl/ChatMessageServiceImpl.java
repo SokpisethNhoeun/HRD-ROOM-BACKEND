@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.hrdroom.hrdroombackend.exception.BadRequestException;
 import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
+import org.hrdroom.hrdroombackend.model.enumeration.NotificationType;
 import org.hrdroom.hrdroombackend.model.request.ChatMessageRequest;
 import org.hrdroom.hrdroombackend.model.request.NotificationRequest;
 import org.hrdroom.hrdroombackend.model.request.ChatMessageUpdateRequest;
@@ -60,10 +61,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             notificationService.createNotification(NotificationRequest.builder()
                     .title("You were mentioned")
                     .content("You were mentioned in a chat message: \"" + request.getContent() + "\"")
-                    .type("CHAT_MENTION")
-                    .senderId(userId)
-                    .senderName(userAuthenticated.getCurrentUser().getFullName())
-                    .userIds(new ArrayList<>(mentionUserIds))
+                    .type(NotificationType.MENTION)
+                    .sendToUserIds(new ArrayList<>(mentionUserIds))
                     .build());
         }
 
