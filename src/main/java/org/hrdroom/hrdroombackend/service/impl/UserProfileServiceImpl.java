@@ -25,9 +25,6 @@ import org.hrdroom.hrdroombackend.utils.S3Utils;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.representations.idm.UserRepresentation;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -57,7 +54,6 @@ public class UserProfileServiceImpl implements UserProfileService {
     }
 
     @Override
-    @Cacheable(value = "userProfile", key = "#userId", condition = "#userId != null", unless = "#result == null")
     public UserResponse getUserById(UUID userId) {
 
         UserResponse currentUser = userAuthenticated.getCurrentUser();
@@ -92,7 +88,7 @@ public class UserProfileServiceImpl implements UserProfileService {
             userResponse.setRole(roleRepository.findRoleNameById(targetUser.getRoleId()));
         }
 
-        if(userResponse.getActiveAcademicYearId().getName() == null || userResponse.getActiveAcademicYearId().getGeneration() == null) {
+        if(userResponse.getActiveAcademicYearId() == null || userResponse.getActiveAcademicYearId().getName() == null || userResponse.getActiveAcademicYearId().getGeneration() == null) {
 
             AcademicYear academicYear = academicYearService.getActiveAcademicYear();
             userResponse.setActiveAcademicYearId(academicYearMapper.ToActiveAcademicYearResponse(academicYear));
@@ -121,8 +117,11 @@ public class UserProfileServiceImpl implements UserProfileService {
             userResponse.setActiveAcademicYearId(null);
             userResponse.setClassroom(null);
 
-            // get taught classroom
-            userResponse.setTaughtClassrooms(classroomService.getTaughtClassrooms());
+            // get taught classrooms only when teacher fetches their own profile;
+            // using a student's token on this endpoint returns 403
+            if (currentUser.getUserId().equals(userId)) {
+                userResponse.setTaughtClassrooms(classroomService.getTaughtClassrooms());
+            }
         }
 
         if(userResponse.getGender() == null){
@@ -138,10 +137,6 @@ public class UserProfileServiceImpl implements UserProfileService {
 
     @Transactional
     @Override
-    @Caching(evict = {
-            @CacheEvict(value = "userProfile", key = "@userAuthenticated.currentUser.userId"),
-            @CacheEvict(value = "userProfile", key = "#keycloakUserId", condition = "#keycloakUserId != null")
-    })
     public void updateUserProfile(UserProfileUpdateRequest userRequest) {
         UUID keycloakUserId = userAuthenticated.getKeycloakUserId();
 
@@ -193,7 +188,6 @@ public class UserProfileServiceImpl implements UserProfileService {
 
     @Transactional
     @Override
-    @CacheEvict(value = "userProfile", key = "@userAuthenticated.currentUser.userId")
     public FileMetaData uploadProfileImage(MultipartFile file) {
 
         FileMetaData fileMetaData = s3Utils.uploadFile(StorageFolder.PROFILES, file);

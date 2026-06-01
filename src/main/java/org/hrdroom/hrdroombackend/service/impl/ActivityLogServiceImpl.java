@@ -18,9 +18,6 @@ import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.repository.UserActivityLogRepository;
 import org.hrdroom.hrdroombackend.service.ActivityLogService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -48,14 +45,12 @@ public class ActivityLogServiceImpl implements ActivityLogService {
     private final ObjectMapper objectMapper;
 
     @Override
-    @Cacheable(value = "activityLogs", key = "@userAuthenticated.currentUser.userId + '-' + #limit", unless = "#result == null")
     public List<ActivityLogResponse> getMyActivityLogs(int limit) {
         UserResponse me = userAuthenticated.getCurrentUser();
         return getActivityLogs(me.getUserId(), limit);
     }
 
     @Override
-    @Cacheable(value = "activityLogs", key = "#userId + '-' + #limit", unless = "#result == null")
     public List<ActivityLogResponse> getActivityLogs(UUID userId, int limit) {
         int normalized = normalizeLimit(limit);
         List<UserActivityLog> logs = userActivityLogRepository.findLatestByUserId(userId, normalized);
@@ -69,7 +64,6 @@ public class ActivityLogServiceImpl implements ActivityLogService {
     }
 
     @Override
-    @CacheEvict(value = "activityLogs", allEntries = true)
     public ActivityLogResponse createMyActivityLog(ActivityLogCreateRequest request) {
         UserResponse me = userAuthenticated.getCurrentUser();
         if (!UserRole.STUDENT.getValue().equalsIgnoreCase(me.getRole())) {
@@ -117,7 +111,6 @@ public class ActivityLogServiceImpl implements ActivityLogService {
     }
 
     @Override
-    @Cacheable(value = "activityLog", key = "#id", unless = "#result == null")
     public ActivityLogResponse getActivityLogById(UUID id) {
         UserActivityLog log = userActivityLogRepository.findById(id);
         if (log == null) {
@@ -133,10 +126,6 @@ public class ActivityLogServiceImpl implements ActivityLogService {
     }
 
     @Override
-    @Caching(evict = {
-            @CacheEvict(value = "activityLogs", allEntries = true),
-            @CacheEvict(value = "activityLog", key = "#id")
-    })
     public void deleteActivityLog(UUID id) {
         UserActivityLog log = userActivityLogRepository.findById(id);
         if (log == null) {
@@ -146,7 +135,6 @@ public class ActivityLogServiceImpl implements ActivityLogService {
     }
 
     @Override
-    @Cacheable(value = "activityLogSummary", key = "@userAuthenticated.currentUser.userId + '-' + #range", unless = "#result == null")
     public ActivityLogSummaryResponse summary(String range) {
         UserResponse me = userAuthenticated.getCurrentUser();
         Instant to = Instant.now();

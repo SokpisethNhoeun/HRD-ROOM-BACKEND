@@ -31,9 +31,6 @@ import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.service.ReportService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -76,7 +73,6 @@ public class ReportServiceImpl implements ReportService {
     private final ObjectMapper objectMapper;
 
     @Override
-    @CacheEvict(value = "reports", allEntries = true)
     public ReportCreateResponse generateClassBasedReport(ClassBasedReportRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         validateClassrooms(request.getClassroomIds());
@@ -96,7 +92,6 @@ public class ReportServiceImpl implements ReportService {
                 .generatedAt(Instant.now())
                 .userId(userId)
                 .assessmentId(null)
-                .classroomId(request.getClassroomIds().get(0))
                 .subjectId(request.getSubjectId())
                 .build();
 
@@ -107,7 +102,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @CacheEvict(value = "reports", allEntries = true)
     public ReportCreateResponse generateTaskBasedReport(TaskBasedReportRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         Assessment assessment = requireAssessment(request.getAssessmentId());
@@ -128,7 +122,6 @@ public class ReportServiceImpl implements ReportService {
                 .generatedAt(Instant.now())
                 .userId(userId)
                 .assessmentId(request.getAssessmentId())
-                .classroomId(request.getClassroomIds().get(0))
                 .subjectId(assessment.getSubjectId())
                 .build();
 
@@ -139,7 +132,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Cacheable(value = "reports", key = "#type + '-' + #page + '-' + #size", unless = "#result == null")
     public ReportListResponse getReports(ReportType type, int page, int size) {
         int safeSize = size <= 0 ? 10 : size;
         int safePage = Math.max(page - 1, 0);
@@ -172,7 +164,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Cacheable(value = "report", key = "@userAuthenticated.currentUser.userId + '-' + #reportId", unless = "#result == null")
     public ReportDetailResponse getReportById(UUID reportId) {
         Report report = requireOwnedReport(reportId, "view");
         Object parsed = readJson(report.getReportData());
@@ -180,10 +171,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Caching(evict = {
-            @CacheEvict(value = "reports", allEntries = true),
-            @CacheEvict(value = "report", key = "@userAuthenticated.currentUser.userId + '-' + #reportId")
-    })
     public ReportCreateResponse updateReport(UUID reportId, ReportUpdateRequest request) {
         Report existing = requireOwnedReport(reportId, "update");
         reportRepository.updateTitle(reportId, request.getTitle(), existing.getUserId());
@@ -192,10 +179,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Caching(evict = {
-            @CacheEvict(value = "reports", allEntries = true),
-            @CacheEvict(value = "report", key = "@userAuthenticated.currentUser.userId + '-' + #reportId")
-    })
     public ReportCreateResponse regenerateReport(UUID reportId) {
         Report existing = requireOwnedReport(reportId, "regenerate");
         List<UUID> classroomIds = reportRepository.findClassroomIdsByReportId(reportId);
@@ -225,10 +208,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Caching(evict = {
-            @CacheEvict(value = "reports", allEntries = true),
-            @CacheEvict(value = "report", key = "@userAuthenticated.currentUser.userId + '-' + #reportId")
-    })
     public void deleteReport(UUID reportId) {
         Report existing = requireOwnedReport(reportId, "delete");
         reportRepository.softDelete(reportId, existing.getUserId());
@@ -248,7 +227,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Cacheable(value = "myReports", key = "@userAuthenticated.currentUser.userId + '-' + #type + '-' + #page + '-' + #size", unless = "#result == null")
     public ReportListResponse getMyReportsList(ReportType type, int page, int size) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         int safeSize = size <= 0 ? 10 : size;

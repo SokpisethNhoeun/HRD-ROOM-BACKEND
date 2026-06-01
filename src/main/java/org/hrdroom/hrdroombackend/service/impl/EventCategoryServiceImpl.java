@@ -9,9 +9,6 @@ import org.hrdroom.hrdroombackend.model.response.EventCategoryResponse;
 import org.hrdroom.hrdroombackend.repository.EventCategoryRepository;
 import org.hrdroom.hrdroombackend.service.EventCategoryService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -26,7 +23,6 @@ public class EventCategoryServiceImpl implements EventCategoryService {
     private final UserAuthenticated userAuthenticated;
 
     @Override
-    @CacheEvict(value = "eventCategories", allEntries = true)
     public EventCategoryResponse createCategory(EventCategoryRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         EventCategory category = EventCategory.builder()
@@ -38,7 +34,6 @@ public class EventCategoryServiceImpl implements EventCategoryService {
     }
 
     @Override
-    @Cacheable(value = "eventCategory", key = "#categoryId", unless = "#result == null")
     public EventCategoryResponse getCategoryById(UUID categoryId) {
         EventCategory category = eventCategoryRepository.findById(categoryId);
         if (category == null) {
@@ -48,7 +43,6 @@ public class EventCategoryServiceImpl implements EventCategoryService {
     }
 
     @Override
-    @Cacheable(value = "eventCategories", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public List<EventCategoryResponse> getMyCategories() {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         return eventCategoryRepository.findByUserId(userId).stream()
@@ -57,10 +51,6 @@ public class EventCategoryServiceImpl implements EventCategoryService {
     }
 
     @Override
-    @Caching(evict = {
-            @CacheEvict(value = "eventCategories", allEntries = true),
-            @CacheEvict(value = "eventCategory", key = "#categoryId")
-    })
     public EventCategoryResponse updateCategory(UUID categoryId, EventCategoryRequest request) {
         EventCategory category = eventCategoryRepository.findById(categoryId);
         if (category == null) {
@@ -79,10 +69,6 @@ public class EventCategoryServiceImpl implements EventCategoryService {
     }
 
     @Override
-    @Caching(evict = {
-            @CacheEvict(value = "eventCategories", allEntries = true),
-            @CacheEvict(value = "eventCategory", key = "#categoryId")
-    })
     public void deleteCategory(UUID categoryId) {
         EventCategory category = eventCategoryRepository.findById(categoryId);
         if (category == null) {

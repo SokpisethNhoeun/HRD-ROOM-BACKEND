@@ -32,7 +32,6 @@ import org.hrdroom.hrdroombackend.service.ActivityLogService;
 import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.service.DashboardService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -67,7 +66,6 @@ public class DashboardServiceImpl implements DashboardService {
     private final UserAuthenticated userAuthenticated;
 
     @Override
-    @Cacheable(value = "dashboard", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public Object getDashboard() {
         String role = userAuthenticated.getCurrentUser().getRole();
         if ("teacher".equalsIgnoreCase(role)) {
@@ -79,7 +77,6 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
-    @Cacheable(value = "dashboardSummary", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public Object getSummary() {
         String role = userAuthenticated.getCurrentUser().getRole();
         if ("teacher".equalsIgnoreCase(role)) {
@@ -91,7 +88,6 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
-    @Cacheable(value = "submissionTrend", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public SubmissionTrendResponse getSubmissionTrend() {
         String role = userAuthenticated.getCurrentUser().getRole();
         if ("teacher".equalsIgnoreCase(role)) {
@@ -132,7 +128,6 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
-    @Cacheable(value = "recentTasks", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public List<RecentTaskResponse> getTeacherRecentTasks() {
         TeacherContext ctx = loadTeacherContext();
         return buildRecentTasks(dashboardRepository.findRecentTasksByAcademicYear(
@@ -140,7 +135,6 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
-    @Cacheable(value = "studentProgress", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public List<StudentProgressResponse> getTeacherStudentProgress() {
         TeacherContext ctx = loadTeacherContext();
         return buildStudentProgress(dashboardRepository.findAtRiskStudentsInAcademicYear(
@@ -148,7 +142,6 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
-    @Cacheable(value = "currentTasks", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public List<CurrentTaskResponse> getTeacherCurrentTasks() {
         TeacherContext ctx = loadTeacherContext();
         return buildCurrentTasks(dashboardRepository.findCurrentTasksByAcademicYear(
@@ -156,7 +149,6 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
-    @Cacheable(value = "teacherReminder", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public ReminderResponse getTeacherReminder() {
         TeacherContext ctx = loadTeacherContext();
         return buildReminder(dashboardRepository.findReminderForAcademicYear(ctx.teacherId()));
@@ -352,7 +344,6 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
-    @Cacheable(value = "studentInfo", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public StudentInfoResponse getStudentInfo() {
         StudentContext ctx = loadStudentContext();
         return buildStudentInfo(ctx.user());
@@ -365,7 +356,6 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
-    @Cacheable(value = "submissionDonut", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public SubmissionDonutResponse getStudentSubmissionTrendsDonut() {
         StudentContext ctx = loadStudentContext();
         return buildStudentDonut(ctx.userId(), ctx.academicYearId());
@@ -379,7 +369,6 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
-    @Cacheable(value = "weeklyProgress", key = "@userAuthenticated.currentUser.userId", unless = "#result == null")
     public WeeklyVsRequiredResponse getStudentWeeklyVsRequiredProgress() {
         StudentContext ctx = loadStudentContext();
         StudentInfoResponse info = buildStudentInfo(ctx.user());

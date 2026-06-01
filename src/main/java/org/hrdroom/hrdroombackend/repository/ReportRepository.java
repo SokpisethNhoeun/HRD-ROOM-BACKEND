@@ -12,8 +12,8 @@ import java.util.UUID;
 public interface ReportRepository {
 
     @Select("""
-        INSERT INTO reports (title, report_type, report_data, start_date, end_date, generated_at, user_id, assessment_id, classroom_id, subject_id)
-        VALUES (#{title}, #{reportType}::report_type_enum, #{reportData}::jsonb, #{startDate}, #{endDate}, #{generatedAt}, #{userId}, #{assessmentId}, #{classroomId}, #{subjectId})
+        INSERT INTO reports (title, report_type, report_data, start_date, end_date, generated_at, user_id, assessment_id, subject_id)
+        VALUES (#{title}, #{reportType}::report_type_enum, #{reportData}::jsonb, #{startDate}, #{endDate}, #{generatedAt}, #{userId}, #{assessmentId}, #{subjectId})
         RETURNING *
     """)
     @Results(id = "reportMap", value = {
@@ -26,7 +26,6 @@ public interface ReportRepository {
             @Result(property = "isDeleted", column = "is_deleted"),
             @Result(property = "userId", column = "user_id"),
             @Result(property = "assessmentId", column = "assessment_id"),
-            @Result(property = "classroomId", column = "classroom_id"),
             @Result(property = "subjectId", column = "subject_id")
     })
     Report insert(Report report);

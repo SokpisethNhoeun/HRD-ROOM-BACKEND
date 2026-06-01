@@ -440,7 +440,6 @@ CREATE TABLE reports (
                          is_deleted BOOLEAN NOT NULL DEFAULT false,
                          user_id UUID NOT NULL,
                          assessment_id UUID,
-                         classroom_id UUID NOT NULL,
                          subject_id UUID NOT NULL,
 
                          CONSTRAINT fk_reports_user
@@ -588,4 +587,4 @@ ALTER TABLE event_categories ADD is_deleted BOOLEAN DEFAULT false;
 ALTER TYPE notification_type_enum add value 'SUBMISSION_RECEIVED';
 
 ALTER TABLE users
-    ALTER COLUMN gender DROP NOT NULL;
+ALTER COLUMN gender DROP NOT NULL;

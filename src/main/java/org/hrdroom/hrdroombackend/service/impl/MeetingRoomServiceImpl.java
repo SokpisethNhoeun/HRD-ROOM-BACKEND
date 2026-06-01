@@ -130,6 +130,9 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
     private void assertCanViewMeetingRoom(UUID meetingRoomId) {
         UserResponse current = userAuthenticated.getCurrentUser();
         if (isTeacher(current)) return;
+        if (current.getActiveAcademicYearId() == null) {
+            throw new ForbiddenAccessException("Academic year not assigned");
+        }
         UUID academicYearId = current.getActiveAcademicYearId().getAcademicYearId();
         if (!meetingRoomRepository.canJoinMeetingRoom(meetingRoomId, academicYearId, current.getUserId())) {
             throw new ForbiddenAccessException("You don't have permission to view this meeting room");

@@ -16,7 +16,6 @@ import org.hrdroom.hrdroombackend.model.response.ExternalApiResponse;
 import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
 import org.keycloak.admin.client.Keycloak;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -36,7 +35,6 @@ public class ClassroomServiceImpl implements ClassroomService {
     private final UserAuthenticated userAuthenticated;
 
     @Override
-    @Cacheable(value = "classrooms", unless = "#result == null")
     public List<ClassroomProfileResponse> getClassrooms() {
         try {
             String token = adminClient.tokenManager().getAccessTokenString();
@@ -66,7 +64,6 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
     @Override
-    @Cacheable(value = "classroom", key = "#id", condition = "#id != null", unless = "#result == null")
     public Classroom getClassroomById(UUID id) {
         if (id == null) {
             return null;
@@ -92,7 +89,6 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
 
-    @Cacheable(value = "studentByclassroom", unless = "#result == null")
     @Override
     public List<CountStudentByClassroomResponse> countStudentsByClassroom() {
 
