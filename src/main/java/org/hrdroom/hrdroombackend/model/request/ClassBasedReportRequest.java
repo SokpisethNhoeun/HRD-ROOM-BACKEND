@@ -22,11 +22,10 @@ public class ClassBasedReportRequest {
     @Size(max = 150)
     private String title;
 
-    @NotNull
-    private UUID subjectId;
-
     @NotEmpty
     private List<UUID> classroomIds;
+
+    private List<UUID> subjectIds;
 
     @NotNull
     private LocalDate startDate;

@@ -441,7 +441,7 @@ CREATE TABLE reports (
                          user_id UUID NOT NULL,
                          assessment_id UUID,
                          classroom_id UUID NOT NULL,
-                         subject_id UUID NOT NULL,
+                         subject_id UUID,
 
                          CONSTRAINT fk_reports_user
                              FOREIGN KEY (user_id)
@@ -457,7 +457,7 @@ CREATE TABLE reports (
 
                          CONSTRAINT chk_reports_assessment_by_type
                              CHECK (
-                                 (report_type = 'ASSESSMENT' AND assessment_id IS NOT NULL) OR
+                                 (report_type = 'ASSESSMENT' AND assessment_id IS NOT NULL AND subject_id IS NOT NULL) OR
                                  (report_type = 'CLASS'      AND assessment_id IS NULL)
                                  )
 );
@@ -540,6 +540,9 @@ FROM chat_mentions cmt
 
 ALTER TABLE reports
     DROP COLUMN classroom_id;
+
+ALTER TABLE reports
+    ALTER COLUMN subject_id DROP NOT NULL;
 -- classroom_id references an external classroom service.
 
 CREATE TYPE notification_type_enum AS ENUM (
