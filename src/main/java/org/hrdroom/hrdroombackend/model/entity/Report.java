@@ -25,7 +25,6 @@ public class Report {
     private Boolean isDeleted;
     private UUID userId;
     private UUID assessmentId;
-    private UUID classroomId;
     private UUID subjectId;
     private List<UUID> classroomIds;
 }
