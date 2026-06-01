@@ -3,6 +3,7 @@ package org.hrdroom.hrdroombackend.service.impl;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.hrdroom.hrdroombackend.exception.BadRequestException;
 import org.hrdroom.hrdroombackend.exception.ForbiddenAccessException;
 import org.hrdroom.hrdroombackend.client.ClassroomClient;
 import org.hrdroom.hrdroombackend.exception.ResourceNotFoundException;
@@ -22,15 +23,20 @@ import org.hrdroom.hrdroombackend.model.response.ReportListItemResponse;
 import org.hrdroom.hrdroombackend.model.response.ReportListResponse;
 import org.hrdroom.hrdroombackend.model.response.ReportSummaryResponse;
 import org.hrdroom.hrdroombackend.model.response.StudentScoreRow;
+import org.hrdroom.hrdroombackend.model.response.SubjectResponse;
 import org.hrdroom.hrdroombackend.model.response.UserResponse;
 import org.hrdroom.hrdroombackend.repository.AssessmentAssignRepository;
 import org.hrdroom.hrdroombackend.repository.AssessmentRepository;
 import org.hrdroom.hrdroombackend.repository.ReportRepository;
+import org.hrdroom.hrdroombackend.repository.SubjectDetailRepository;
 import org.hrdroom.hrdroombackend.repository.SubmissionRepository;
 import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.service.ReportService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -68,20 +74,23 @@ public class ReportServiceImpl implements ReportService {
     private final AssessmentAssignRepository assessmentAssignRepository;
     private final ClassroomClient classroomClient;
     private final ClassroomService classroomService;
+    private final SubjectDetailRepository subjectDetailRepository;
     private final UserAuthenticated userAuthenticated;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
 
     @Override
+    @CacheEvict(value = "reports", allEntries = true)
     public ReportCreateResponse generateClassBasedReport(ClassBasedReportRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         validateClassrooms(request.getClassroomIds());
+        List<UUID> selectedSubjectIds = resolveClassReportSubjectIds(userId, request.getSubjectIds(), true);
         Instant start = toStartInstant(request.getStartDate());
         Instant end = toEndInstant(request.getEndDate());
 
         Map<String, Object> reportData = buildClassBasedData(
                 request.getTitle(), request.getClassroomIds(),
-                request.getStartDate(), request.getEndDate(), start, end);
+                request.getStartDate(), request.getEndDate(), start, end, selectedSubjectIds);
 
         Report report = Report.builder()
                 .title(request.getTitle())
@@ -92,7 +101,7 @@ public class ReportServiceImpl implements ReportService {
                 .generatedAt(Instant.now())
                 .userId(userId)
                 .assessmentId(null)
-                .subjectId(request.getSubjectId())
+                .subjectId(null)
                 .build();
 
         Report saved = reportRepository.insert(report);
@@ -102,15 +111,17 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
+    @CacheEvict(value = "reports", allEntries = true)
     public ReportCreateResponse generateTaskBasedReport(TaskBasedReportRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
-        Assessment assessment = requireAssessment(request.getAssessmentId());
-        validateClassrooms(request.getClassroomIds());
+        Assessment assessment = requireOwnedAssessment(request.getAssessmentId(), userId);
+        List<UUID> classroomIds = getAssignedClassroomIds(request.getAssessmentId());
+        validateClassrooms(classroomIds);
         Instant start = toStartInstant(request.getStartDate());
         Instant end = toEndInstant(request.getEndDate());
 
         Map<String, Object> reportData = buildTaskBasedData(
-                request.getTitle(), assessment, request.getClassroomIds(),
+                request.getTitle(), assessment, classroomIds,
                 request.getStartDate(), request.getEndDate());
 
         Report report = Report.builder()
@@ -126,12 +137,13 @@ public class ReportServiceImpl implements ReportService {
                 .build();
 
         Report saved = reportRepository.insert(report);
-        linkClassrooms(saved.getReportId(), request.getClassroomIds());
+        linkClassrooms(saved.getReportId(), classroomIds);
 
         return toCreateResponse(saved, "Task based report generated successfully");
     }
 
     @Override
+    @Cacheable(value = "reports", key = "#type + '-' + #page + '-' + #size", unless = "#result == null")
     public ReportListResponse getReports(ReportType type, int page, int size) {
         int safeSize = size <= 0 ? 10 : size;
         int safePage = Math.max(page - 1, 0);
@@ -164,6 +176,7 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
+    @Cacheable(value = "report", key = "@userAuthenticated.currentUser.userId + '-' + #reportId", unless = "#result == null")
     public ReportDetailResponse getReportById(UUID reportId) {
         Report report = requireOwnedReport(reportId, "view");
         Object parsed = readJson(report.getReportData());
@@ -171,6 +184,10 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
+    @Caching(evict = {
+            @CacheEvict(value = "reports", allEntries = true),
+            @CacheEvict(value = "report", key = "@userAuthenticated.currentUser.userId + '-' + #reportId")
+    })
     public ReportCreateResponse updateReport(UUID reportId, ReportUpdateRequest request) {
         Report existing = requireOwnedReport(reportId, "update");
         reportRepository.updateTitle(reportId, request.getTitle(), existing.getUserId());
@@ -179,6 +196,10 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
+    @Caching(evict = {
+            @CacheEvict(value = "reports", allEntries = true),
+            @CacheEvict(value = "report", key = "@userAuthenticated.currentUser.userId + '-' + #reportId")
+    })
     public ReportCreateResponse regenerateReport(UUID reportId) {
         Report existing = requireOwnedReport(reportId, "regenerate");
         List<UUID> classroomIds = reportRepository.findClassroomIdsByReportId(reportId);
@@ -190,12 +211,14 @@ public class ReportServiceImpl implements ReportService {
         Map<String, Object> reportData;
         String message;
         if (existing.getReportType() == ReportType.ASSESSMENT) {
-            Assessment assessment = requireAssessment(existing.getAssessmentId());
+            Assessment assessment = requireOwnedAssessment(existing.getAssessmentId(), existing.getUserId());
             reportData = buildTaskBasedData(existing.getTitle(), assessment, classroomIds, startDate, endDate);
             message = "Task based report regenerated successfully";
         } else {
+            List<UUID> selectedSubjectIds = readSelectedSubjectIds(existing.getReportData());
+            selectedSubjectIds = resolveClassReportSubjectIds(existing.getUserId(), selectedSubjectIds, false);
             reportData = buildClassBasedData(existing.getTitle(), classroomIds,
-                    startDate, endDate, existing.getStartDate(), existing.getEndDate());
+                    startDate, endDate, existing.getStartDate(), existing.getEndDate(), selectedSubjectIds);
             message = "Class based report regenerated successfully";
         }
 
@@ -208,6 +231,10 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
+    @Caching(evict = {
+            @CacheEvict(value = "reports", allEntries = true),
+            @CacheEvict(value = "report", key = "@userAuthenticated.currentUser.userId + '-' + #reportId")
+    })
     public void deleteReport(UUID reportId) {
         Report existing = requireOwnedReport(reportId, "delete");
         reportRepository.softDelete(reportId, existing.getUserId());
@@ -227,6 +254,7 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
+    @Cacheable(value = "myReports", key = "@userAuthenticated.currentUser.userId + '-' + #type + '-' + #page + '-' + #size", unless = "#result == null")
     public ReportListResponse getMyReportsList(ReportType type, int page, int size) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         int safeSize = size <= 0 ? 10 : size;
@@ -325,6 +353,83 @@ public class ReportServiceImpl implements ReportService {
             throw new ResourceNotFoundException("Assessment not found with id: " + assessmentId);
         }
         return assessment;
+    }
+
+    private Assessment requireOwnedAssessment(UUID assessmentId, UUID userId) {
+        Assessment assessment = requireAssessment(assessmentId);
+        if (!Objects.equals(assessment.getUserId(), userId)) {
+            throw new ForbiddenAccessException("You do not have permission to generate a report for this assessment");
+        }
+        return assessment;
+    }
+
+    private List<UUID> getAssignedClassroomIds(UUID assessmentId) {
+        List<UUID> classroomIds = assessmentAssignRepository.findByAssessmentId(assessmentId).stream()
+                .map(AssessmentAssign::getClassroomId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (classroomIds.isEmpty()) {
+            throw new BadRequestException("Assessment has no assigned classrooms");
+        }
+        return classroomIds;
+    }
+
+    private List<UUID> resolveClassReportSubjectIds(UUID teacherId, List<UUID> requestedSubjectIds,
+                                                    boolean requireSelectionWhenMultiple) {
+        List<UUID> teacherSubjectIds = subjectDetailRepository.findSubjectsByTeacherId(teacherId).stream()
+                .map(SubjectResponse::getSubjectId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (teacherSubjectIds.isEmpty()) {
+            throw new BadRequestException("Teacher has no assigned subjects");
+        }
+
+        List<UUID> selectedSubjectIds = normalizeSubjectIds(requestedSubjectIds);
+        if (selectedSubjectIds.isEmpty()) {
+            if (teacherSubjectIds.size() == 1) {
+                return teacherSubjectIds;
+            }
+            if (requireSelectionWhenMultiple) {
+                throw new BadRequestException("subjectIds is required when teacher has multiple subjects");
+            }
+            return teacherSubjectIds;
+        }
+
+        Set<UUID> teacherSubjectIdSet = new LinkedHashSet<>(teacherSubjectIds);
+        boolean allAssignedToTeacher = selectedSubjectIds.stream().allMatch(teacherSubjectIdSet::contains);
+        if (!allAssignedToTeacher) {
+            throw new ForbiddenAccessException("You do not have permission to generate a report for one or more selected subjects");
+        }
+        return selectedSubjectIds;
+    }
+
+    private List<UUID> normalizeSubjectIds(List<UUID> subjectIds) {
+        if (subjectIds == null) return List.of();
+        if (subjectIds.stream().anyMatch(Objects::isNull)) {
+            throw new BadRequestException("subjectIds must not contain null values");
+        }
+        return subjectIds.stream()
+                .distinct()
+                .toList();
+    }
+
+    private List<UUID> readSelectedSubjectIds(String reportData) {
+        Object parsed = readJson(reportData);
+        if (!(parsed instanceof Map<?, ?> map)) return List.of();
+        Object rawSubjectIds = map.get("selectedSubjectIds");
+        if (!(rawSubjectIds instanceof Collection<?> values)) return List.of();
+
+        List<UUID> subjectIds = new ArrayList<>();
+        for (Object value : values) {
+            if (value instanceof UUID uuid) {
+                subjectIds.add(uuid);
+            } else if (value instanceof String text && !text.isBlank()) {
+                subjectIds.add(UUID.fromString(text));
+            }
+        }
+        return subjectIds;
     }
 
     private void validateClassrooms(List<UUID> classroomIds) {
@@ -631,8 +736,10 @@ public class ReportServiceImpl implements ReportService {
         summary.put("late", overallLate);
         summary.put("missing", overallMissing);
 
-        return buildMultiClassEnvelope(title, startDate, endDate, classroomsMeta, summary,
+        Map<String, Object> data = buildMultiClassEnvelope(title, startDate, endDate, classroomsMeta, summary,
                 scoreAnalysisData, classComparisonData, submissionBreakdownDataMulti);
+        data.put("selectedSubjectIds", selectedSubjectIds);
+        return data;
     }
 
     private Map<String, Object> buildMultiClassEnvelope(String title,
@@ -777,13 +884,17 @@ public class ReportServiceImpl implements ReportService {
 
     // ---- analytics helpers ----
 
-    private List<UUID> assignedAssessmentIdsInRange(List<AssessmentAssign> assigns, Instant start, Instant end) {
+    private List<UUID> assignedAssessmentIdsInRange(List<AssessmentAssign> assigns, Instant start, Instant end,
+                                                    List<UUID> selectedSubjectIds) {
         Set<UUID> assessmentIds = new LinkedHashSet<>();
+        Set<UUID> selectedSubjectIdSet = new LinkedHashSet<>(selectedSubjectIds);
         if (assigns == null) return new ArrayList<>();
         for (AssessmentAssign assign : assigns) {
             if (assign == null || assign.getAssessmentId() == null) continue;
             Assessment assessment = assessmentRepository.findById(assign.getAssessmentId());
-            if (assessment != null && assessmentOverlapsRange(assessment, start, end)) {
+            if (assessment != null
+                    && assessmentOverlapsRange(assessment, start, end)
+                    && isClassReportAssessmentIncluded(assessment, selectedSubjectIdSet)) {
                 assessmentIds.add(assign.getAssessmentId());
             }
         }
@@ -1036,8 +1147,17 @@ public class ReportServiceImpl implements ReportService {
                 .startDate(report.getStartDate())
                 .endDate(report.getEndDate())
                 .generatedAt(report.getGeneratedAt())
+                .selectedSubjectIds(selectedSubjectIdsForResponse(report))
                 .reportData(parsedReportData)
                 .build();
+    }
+
+    private List<UUID> selectedSubjectIdsForResponse(Report report) {
+        if (report == null || report.getReportType() != ReportType.CLASS) {
+            return null;
+        }
+        List<UUID> subjectIds = readSelectedSubjectIds(report.getReportData());
+        return subjectIds.isEmpty() ? null : subjectIds;
     }
 
     private ReportCreateResponse toCreateResponse(Report report, String message) {

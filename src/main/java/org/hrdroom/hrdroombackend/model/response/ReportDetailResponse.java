@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import org.hrdroom.hrdroombackend.model.enumeration.ReportType;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -23,5 +24,6 @@ public class ReportDetailResponse {
     private Instant startDate;
     private Instant endDate;
     private Instant generatedAt;
+    private List<UUID> selectedSubjectIds;
     private Object reportData;
 }
