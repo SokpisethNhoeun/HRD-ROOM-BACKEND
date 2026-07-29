@@ -34,9 +34,6 @@ import org.hrdroom.hrdroombackend.repository.UserRepository;
 import org.hrdroom.hrdroombackend.service.ClassroomService;
 import org.hrdroom.hrdroombackend.service.ReportService;
 import org.hrdroom.hrdroombackend.utils.UserAuthenticated;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -80,7 +77,6 @@ public class ReportServiceImpl implements ReportService {
     private final ObjectMapper objectMapper;
 
     @Override
-    @CacheEvict(value = "reports", allEntries = true)
     public ReportCreateResponse generateClassBasedReport(ClassBasedReportRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         validateClassrooms(request.getClassroomIds());
@@ -111,7 +107,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @CacheEvict(value = "reports", allEntries = true)
     public ReportCreateResponse generateTaskBasedReport(TaskBasedReportRequest request) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         Assessment assessment = requireOwnedAssessment(request.getAssessmentId(), userId);
@@ -143,7 +138,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Cacheable(value = "reports", key = "#type + '-' + #page + '-' + #size", unless = "#result == null")
     public ReportListResponse getReports(ReportType type, int page, int size) {
         int safeSize = size <= 0 ? 10 : size;
         int safePage = Math.max(page - 1, 0);
@@ -176,7 +170,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Cacheable(value = "report", key = "@userAuthenticated.currentUser.userId + '-' + #reportId", unless = "#result == null")
     public ReportDetailResponse getReportById(UUID reportId) {
         Report report = requireOwnedReport(reportId, "view");
         Object parsed = readJson(report.getReportData());
@@ -184,10 +177,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Caching(evict = {
-            @CacheEvict(value = "reports", allEntries = true),
-            @CacheEvict(value = "report", key = "@userAuthenticated.currentUser.userId + '-' + #reportId")
-    })
     public ReportCreateResponse updateReport(UUID reportId, ReportUpdateRequest request) {
         Report existing = requireOwnedReport(reportId, "update");
         reportRepository.updateTitle(reportId, request.getTitle(), existing.getUserId());
@@ -196,10 +185,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Caching(evict = {
-            @CacheEvict(value = "reports", allEntries = true),
-            @CacheEvict(value = "report", key = "@userAuthenticated.currentUser.userId + '-' + #reportId")
-    })
     public ReportCreateResponse regenerateReport(UUID reportId) {
         Report existing = requireOwnedReport(reportId, "regenerate");
         List<UUID> classroomIds = reportRepository.findClassroomIdsByReportId(reportId);
@@ -231,10 +216,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Caching(evict = {
-            @CacheEvict(value = "reports", allEntries = true),
-            @CacheEvict(value = "report", key = "@userAuthenticated.currentUser.userId + '-' + #reportId")
-    })
     public void deleteReport(UUID reportId) {
         Report existing = requireOwnedReport(reportId, "delete");
         reportRepository.softDelete(reportId, existing.getUserId());
@@ -254,7 +235,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Cacheable(value = "myReports", key = "@userAuthenticated.currentUser.userId + '-' + #type + '-' + #page + '-' + #size", unless = "#result == null")
     public ReportListResponse getMyReportsList(ReportType type, int page, int size) {
         UUID userId = userAuthenticated.getCurrentUser().getUserId();
         int safeSize = size <= 0 ? 10 : size;
@@ -585,7 +565,8 @@ public class ReportServiceImpl implements ReportService {
 
     private Map<String, Object> buildClassBasedData(String title, List<UUID> classroomIds,
                                                    LocalDate startDate, LocalDate endDate,
-                                                   Instant start, Instant end) {
+                                                   Instant start, Instant end,
+                                                   List<UUID> selectedSubjectIds) {
         boolean singleClass = classroomIds != null && classroomIds.size() == 1;
 
         int overallTotalStudents = 0;
@@ -612,7 +593,7 @@ public class ReportServiceImpl implements ReportService {
             if (singleClass) singleClassRoster = roster;
 
             List<AssessmentAssign> assigns = assessmentAssignRepository.findByClassroomId(classroomId);
-            List<UUID> assessmentIds = assignedAssessmentIdsInRange(assigns, start, end);
+            List<UUID> assessmentIds = assignedAssessmentIdsInRange(assigns, start, end, selectedSubjectIds);
 
             List<StudentScoreRow> classScores = new ArrayList<>();
             for (UUID assessmentId : assessmentIds) {
@@ -720,11 +701,13 @@ public class ReportServiceImpl implements ReportService {
             summary.put("late", overallLate);
             summary.put("missing", overallMissing);
 
-            return buildSingleClassBasedEnvelope(
+            Map<String, Object> data = buildSingleClassBasedEnvelope(
                     title, startDate, endDate, summary,
                     singleClassroomBlock(classroomIds.get(0)),
                     singleClassStudentAverages, missingIds, singleClassLatestByStudent,
                     singleClassRoster, overallOnTime, overallLate, overallMissing);
+            data.put("selectedSubjectIds", selectedSubjectIds);
+            return data;
         }
 
         Map<String, Object> summary = new LinkedHashMap<>();
@@ -887,7 +870,9 @@ public class ReportServiceImpl implements ReportService {
     private List<UUID> assignedAssessmentIdsInRange(List<AssessmentAssign> assigns, Instant start, Instant end,
                                                     List<UUID> selectedSubjectIds) {
         Set<UUID> assessmentIds = new LinkedHashSet<>();
-        Set<UUID> selectedSubjectIdSet = new LinkedHashSet<>(selectedSubjectIds);
+        Set<UUID> selectedSubjectIdSet = selectedSubjectIds == null
+                ? Set.of()
+                : new LinkedHashSet<>(selectedSubjectIds);
         if (assigns == null) return new ArrayList<>();
         for (AssessmentAssign assign : assigns) {
             if (assign == null || assign.getAssessmentId() == null) continue;
@@ -899,6 +884,12 @@ public class ReportServiceImpl implements ReportService {
             }
         }
         return new ArrayList<>(assessmentIds);
+    }
+
+    private boolean isClassReportAssessmentIncluded(Assessment assessment, Set<UUID> selectedSubjectIds) {
+        if (assessment == null) return false;
+        if (selectedSubjectIds == null || selectedSubjectIds.isEmpty()) return true;
+        return assessment.getSubjectId() != null && selectedSubjectIds.contains(assessment.getSubjectId());
     }
 
     private boolean assessmentOverlapsRange(Assessment assessment, Instant start, Instant end) {

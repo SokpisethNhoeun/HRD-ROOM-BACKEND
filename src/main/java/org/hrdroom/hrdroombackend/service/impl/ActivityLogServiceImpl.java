@@ -89,6 +89,7 @@ public class ActivityLogServiceImpl implements ActivityLogService {
                                                         int page,
                                                         int size) {
         UserResponse me = userAuthenticated.getCurrentUser();
+        boolean isTeacher = UserRole.TEACHER.getValue().equalsIgnoreCase(me.getRole());
         int normalizedSize = normalizePageSize(size);
         long offsetLong = (long) (Math.max(page, 1) - 1) * normalizedSize;
         int offset = offsetLong > Integer.MAX_VALUE ? 0 : (int) offsetLong;
@@ -100,12 +101,22 @@ public class ActivityLogServiceImpl implements ActivityLogService {
         }
 
         List<UserActivityLog> logs;
-        if (type != null) {
-            logs = userActivityLogRepository.findByUserAndTypeBetween(
-                    me.getUserId(), toSqlActionType(type), safeFrom, safeTo, offset, normalizedSize);
+        if (isTeacher) {
+            if (type != null) {
+                logs = userActivityLogRepository.findAllStudentsByTypeBetween(
+                        toSqlActionType(type), safeFrom, safeTo, offset, normalizedSize);
+            } else {
+                logs = userActivityLogRepository.findAllStudentsBetween(
+                        safeFrom, safeTo, offset, normalizedSize);
+            }
         } else {
-            logs = userActivityLogRepository.findByUserBetween(
-                    me.getUserId(), safeFrom, safeTo, offset, normalizedSize);
+            if (type != null) {
+                logs = userActivityLogRepository.findByUserAndTypeBetween(
+                        me.getUserId(), toSqlActionType(type), safeFrom, safeTo, offset, normalizedSize);
+            } else {
+                logs = userActivityLogRepository.findByUserBetween(
+                        me.getUserId(), safeFrom, safeTo, offset, normalizedSize);
+            }
         }
         return toResponses(logs);
     }
@@ -137,10 +148,13 @@ public class ActivityLogServiceImpl implements ActivityLogService {
     @Override
     public ActivityLogSummaryResponse summary(String range) {
         UserResponse me = userAuthenticated.getCurrentUser();
+        boolean isTeacher = UserRole.TEACHER.getValue().equalsIgnoreCase(me.getRole());
         Instant to = Instant.now();
         Instant from = to.minus(parseRange(range));
 
-        List<Map<String, Object>> rows = userActivityLogRepository.summaryByType(me.getUserId(), from);
+        List<Map<String, Object>> rows = isTeacher
+                ? userActivityLogRepository.summaryAllStudentsByType(from)
+                : userActivityLogRepository.summaryByType(me.getUserId(), from);
 
         Map<UserActivityLogActionType, Long> counts = new EnumMap<>(UserActivityLogActionType.class);
         long total = 0;

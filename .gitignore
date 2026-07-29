@@ -34,3 +34,9 @@ build/
 
 ### VS Code ###
 .vscode/
+__pycache__
+*.log
+*.db
+node_modules
+venv
+.venv

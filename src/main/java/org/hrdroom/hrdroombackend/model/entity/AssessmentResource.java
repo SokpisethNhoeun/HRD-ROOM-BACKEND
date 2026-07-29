@@ -11,6 +11,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @SuperBuilder
 public class AssessmentResource extends Resource{
+    private String fileName;
     private UUID assessmentResourceId;
     private UUID assessmentId;
 }

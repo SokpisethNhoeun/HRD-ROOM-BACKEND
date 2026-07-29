@@ -152,4 +152,72 @@ public interface UserActivityLogRepository {
     """)
     List<Map<String, Object>> summaryByType(@Param("userId") UUID userId,
                                             @Param("from") Instant from);
+
+    @Select("""
+        SELECT ual.user_activity_log_id,
+               ual.action_type::text AS action_type,
+               ual.metadata::text    AS metadata,
+               ual.created_at,
+               ual.user_id
+        FROM user_activity_logs ual
+        JOIN users u ON u.user_id = ual.user_id
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE ual.action_type = #{type}::activity_action_type_enum
+          AND ual.created_at >= #{from}
+          AND ual.created_at < #{to}
+          AND lower(r.role_name) = 'student'
+        ORDER BY ual.created_at DESC
+        LIMIT #{size} OFFSET #{offset}
+    """)
+    @Results(id = "AllStudentTypeBetweenMapper", value = {
+            @Result(property = "userActivityLogId", column = "user_activity_log_id"),
+            @Result(property = "actionType",       column = "action_type"),
+            @Result(property = "metadata",         column = "metadata"),
+            @Result(property = "createdAt",        column = "created_at"),
+            @Result(property = "userId",           column = "user_id")
+    })
+    List<UserActivityLog> findAllStudentsByTypeBetween(@Param("type") String type,
+                                                       @Param("from") Instant from,
+                                                       @Param("to") Instant to,
+                                                       @Param("offset") int offset,
+                                                       @Param("size") int size);
+
+    @Select("""
+        SELECT ual.user_activity_log_id,
+               ual.action_type::text AS action_type,
+               ual.metadata::text    AS metadata,
+               ual.created_at,
+               ual.user_id
+        FROM user_activity_logs ual
+        JOIN users u ON u.user_id = ual.user_id
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE ual.created_at >= #{from}
+          AND ual.created_at < #{to}
+          AND lower(r.role_name) = 'student'
+        ORDER BY ual.created_at DESC
+        LIMIT #{size} OFFSET #{offset}
+    """)
+    @Results(id = "AllStudentsBetweenMapper", value = {
+            @Result(property = "userActivityLogId", column = "user_activity_log_id"),
+            @Result(property = "actionType",       column = "action_type"),
+            @Result(property = "metadata",         column = "metadata"),
+            @Result(property = "createdAt",        column = "created_at"),
+            @Result(property = "userId",           column = "user_id")
+    })
+    List<UserActivityLog> findAllStudentsBetween(@Param("from") Instant from,
+                                                  @Param("to") Instant to,
+                                                  @Param("offset") int offset,
+                                                  @Param("size") int size);
+
+    @Select("""
+        SELECT ual.action_type::text AS action_type,
+               COUNT(*) AS count
+        FROM user_activity_logs ual
+        JOIN users u ON u.user_id = ual.user_id
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE ual.created_at >= #{from}
+          AND lower(r.role_name) = 'student'
+        GROUP BY ual.action_type
+    """)
+    List<Map<String, Object>> summaryAllStudentsByType(@Param("from") Instant from);
 }

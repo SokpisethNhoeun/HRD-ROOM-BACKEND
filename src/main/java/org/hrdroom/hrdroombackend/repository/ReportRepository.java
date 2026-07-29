@@ -26,7 +26,6 @@ public interface ReportRepository {
             @Result(property = "isDeleted", column = "is_deleted"),
             @Result(property = "userId", column = "user_id"),
             @Result(property = "assessmentId", column = "assessment_id"),
-            @Result(property = "classroomId", column = "classroom_id"),
             @Result(property = "subjectId", column = "subject_id")
     })
     Report insert(Report report);

@@ -23,8 +23,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.*;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -36,6 +38,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     private final SubjectRepository subjectRepository;
     private final UserRepository userRepository;
     private final AssessmentResourceRepository assessmentResourceRepository;
+    private final SubjectDetailRepository subjectDetailRepository;
     private final AssessmentMapper assessmentMapper;
     private final UserAuthenticated userAuthenticated;
     private final UserMapper userMapper;
@@ -62,6 +65,9 @@ public class AssessmentServiceImpl implements AssessmentService {
         }
         
         User currentUser = userMapper.toUser(userAuthenticated.getCurrentUser());
+        validateTeacherCanUseSubject(currentUser.getUserId(), request.getSubjectId());
+        validateTeacherCanUseClassrooms(currentUser.getUserId(), request.getClassroomIds(), request.getSubjectId());
+
         Assessment assessment = assessmentMapper.toEntity(request);
         assessment.setUserId(currentUser.getUserId());
 
@@ -324,6 +330,10 @@ public class AssessmentServiceImpl implements AssessmentService {
         if (subject == null || subject.isDeleted()) {
             throw new ResourceNotFoundException("Subject not found with id: " + request.getSubjectId());
         }
+        validateTeacherCanUseSubject(currentUser.getUserId(), request.getSubjectId());
+        if (request.getClassroomIds() != null && !request.getClassroomIds().isEmpty()) {
+            validateTeacherCanUseClassrooms(currentUser.getUserId(), request.getClassroomIds(), request.getSubjectId());
+        }
 
         Assessment updateData = assessmentMapper.toEntity(request);
         updateData.setAssessmentId(assessmentId);
@@ -429,12 +439,8 @@ public class AssessmentServiceImpl implements AssessmentService {
             throw new ForbiddenAccessException("You do not have permission to assign this assessment");
         }
 
-        request.getClassroomId().stream().forEach(classroomId -> {
-            Classroom classroom = classroomService.getClassroomById(classroomId);
-            if (classroom == null) {
-                throw new ResourceNotFoundException("Classroom not found with id : " +  classroomId);
-            }
-        });
+        validateTeacherCanUseSubject(currentUser.getUserId(), assessment.getSubjectId());
+        validateTeacherCanUseClassrooms(currentUser.getUserId(), request.getClassroomId(), assessment.getSubjectId());
 
         request.getClassroomId().stream().forEach(classroomId -> {
             if (assessmentAssignRepository.existsByClassroomIdAndAssessmentId(classroomId, request.getAssessmentId())) {
@@ -522,5 +528,50 @@ public class AssessmentServiceImpl implements AssessmentService {
 
         List<Assessment> assessments = assessmentRepository.findAll((page - 1) * size, size, sortBy.getValue(), statusStr, typeStr, subjectId);
         return assessmentMapper.toResponseList(assessments);
+    }
+
+    private void validateTeacherCanUseSubject(UUID teacherId, UUID subjectId) {
+        if (!subjectDetailRepository.existsAssignment(subjectId, teacherId)) {
+            throw new ForbiddenAccessException("You can only create assessments for your assigned subjects");
+        }
+    }
+
+    private void validateTeacherCanUseClassrooms(UUID teacherId, List<UUID> classroomIds, UUID subjectId) {
+        if (classroomIds == null || classroomIds.isEmpty()) {
+            throw new BadRequestException("classroomIds is required");
+        }
+        if (classroomIds.stream().anyMatch(Objects::isNull)) {
+            throw new BadRequestException("classroomIds must not contain null values");
+        }
+
+        Set<UUID> uniqueClassroomIds = new LinkedHashSet<>(classroomIds);
+        for (UUID classroomId : uniqueClassroomIds) {
+            Classroom classroom = classroomService.getClassroomById(classroomId);
+            if (classroom == null) {
+                throw new ResourceNotFoundException("Classroom not found with id : " +  classroomId);
+            }
+            if (!isTeacherAssignedToClassroom(teacherId, classroom)) {
+                throw new ForbiddenAccessException("You can only assign assessments to your own classrooms");
+            }
+            if (!isSubjectAssignedToClassroom(subjectId, classroom)) {
+                throw new ForbiddenAccessException("You can only assign assessments to classrooms that include the selected subject");
+            }
+        }
+    }
+
+    private boolean isTeacherAssignedToClassroom(UUID teacherId, Classroom classroom) {
+        if (classroom.getTeacherIds() != null && !classroom.getTeacherIds().isEmpty()) {
+            return classroom.getTeacherIds().contains(teacherId);
+        }
+        return classroomService.getTaughtClassrooms().stream()
+                .map(ClassroomProfileResponse::getClassroomId)
+                .filter(Objects::nonNull)
+                .anyMatch(classroomId -> Objects.equals(classroomId, classroom.getClassroomId()));
+    }
+
+    private boolean isSubjectAssignedToClassroom(UUID subjectId, Classroom classroom) {
+        return classroom.getSubjectIds() == null
+                || classroom.getSubjectIds().isEmpty()
+                || classroom.getSubjectIds().contains(subjectId);
     }
 }

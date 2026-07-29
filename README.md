@@ -9,7 +9,7 @@
 - **MyBatis** — SQL mapping & data access
 - **Spring Security** — OAuth2 & Keycloak integration
 - **PostgreSQL** — relational database
-- **Redis** — caching and rate limiting
+- **Redis** — OTP/reset token and active work-session state
 - **Maven** — build tool
 - **Swagger / OpenAPI** — API documentation
 - **Spring AI** — Gemini AI integration
@@ -101,19 +101,19 @@ psql -U postgres -c "CREATE DATABASE hrd_room_db;"
 psql -U postgres -d hrd_room_db -f src/main/resources/schema.sql
 ```
 
-### 4. Seed test data (Optional)
+### 4. Seed demo data (Optional)
 
-To quickly populate the database with test users, subjects, and assessments:
+To quickly populate the database with product-like sample data for Android UI testing:
 
 ```bash
 psql -U postgres -d hrd_room_db -f src/main/resources/mockdata.sql
 ```
 
 This will create:
-- **Teacher:** `teacher@example.com`
-- **Student:** `student@example.com`
-- **Subjects:** Java, Spring Boot, Databases.
-- **Assessments:** Sample quiz and project.
+- **Teacher:** `teacher@gmail.com`
+- **Student:** `student@gmail.com`
+- **Subjects:** Java, Spring Boot, Databases, Android, Web Frontend, Testing, DevOps, and Capstone.
+- **Large sample set:** 36 students, 18 assessments, assignments, submissions, grades, work sessions, meetings, chat, notifications, calendar events, and reports.
 
 ### 5. Build and run
 
